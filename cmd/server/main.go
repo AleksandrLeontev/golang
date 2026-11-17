@@ -15,13 +15,9 @@ func main() {
 	ctx := context.Background()
 	pool, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
-		log.Fatalf("connect to database: %v", err)
+		log.Fatalf("connect to database: %v\nhint: run `go run ./cmd/db setup` first (аналог rails db:setup)", err)
 	}
 	defer pool.Close()
-
-	if err := db.Migrate(ctx, pool); err != nil {
-		log.Fatalf("run migrations: %v", err)
-	}
 
 	srv := httpapi.NewServer(cfg, pool)
 	log.Printf("listening on http://localhost:%s", cfg.Port)
