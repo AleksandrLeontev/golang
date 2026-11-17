@@ -1,0 +1,14 @@
+{{template "head" .}}
+<section class="hero">
+  <h1>Простой менеджер задач</h1>
+  <p class="muted">Демо на Gin + PostgreSQL: REST API на JWT и веб-интерфейс на сессиях.</p>
+  {{if .user}}
+    <a class="btn" href="/tasks">Перейти к задачам</a>
+  {{else}}
+    <div class="actions">
+      <a class="btn" href="/register">Создать аккаунт</a>
+      <a class="btn btn-secondary" href="/login">Войти</a>
+    </div>
+  {{end}}
+</section>
+{{template "foot" .}}

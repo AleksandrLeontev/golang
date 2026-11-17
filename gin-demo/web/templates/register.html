@@ -1,0 +1,16 @@
+{{template "head" .}}
+<div class="card auth-card">
+  <h1>Регистрация</h1>
+  {{if .error}}<p class="alert">{{.error}}</p>{{end}}
+  <form method="post" action="/register">
+    <label>Email
+      <input type="email" name="email" value="{{.email}}" required autofocus>
+    </label>
+    <label>Пароль <span class="muted">(минимум 8 символов)</span>
+      <input type="password" name="password" minlength="8" required>
+    </label>
+    <button type="submit" class="btn">Создать аккаунт</button>
+  </form>
+  <p class="muted">Уже есть аккаунт? <a href="/login">Войдите</a></p>
+</div>
+{{template "foot" .}}

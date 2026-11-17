@@ -1,0 +1,30 @@
+{{template "head" .}}
+<div class="card">
+  <h1>Мои задачи</h1>
+
+  <form method="post" action="/tasks" class="add-form">
+    <input type="text" name="title" placeholder="Что нужно сделать?" minlength="3" required autofocus>
+    <button type="submit" class="btn">Добавить</button>
+  </form>
+
+  {{if .error}}<p class="alert">{{.error}}</p>{{end}}
+
+  {{if .tasks}}
+  <ul class="task-list">
+    {{range .tasks}}
+    <li class="{{if .Done}}done{{end}}">
+      <form method="post" action="/tasks/{{.ID}}/toggle" class="inline">
+        <button type="submit" class="toggle" title="Переключить">{{if .Done}}✓{{else}}○{{end}}</button>
+      </form>
+      <span class="title">{{.Title}}</span>
+      <form method="post" action="/tasks/{{.ID}}/delete" class="inline">
+        <button type="submit" class="delete" title="Удалить">×</button>
+      </form>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p class="muted empty">Пока пусто. Добавьте первую задачу ↑</p>
+  {{end}}
+</div>
+{{template "foot" .}}
