@@ -8,8 +8,8 @@ import (
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
 
-	"gin-demo/internal/auth"
-	"gin-demo/internal/user"
+	"golang/internal/auth"
+	"golang/internal/user"
 )
 
 // ---------- REST API ----------
@@ -19,192 +19,192 @@ type credentials struct {
 	Password string `json:"password" binding:"required,min=8"`
 }
 
-func (s *Server) apiRegister(c *gin.Context) {
-	var in credentials
-	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+func (server *Server) apiRegister(context *gin.Context) {
+	var input credentials
+	if err := context.ShouldBindJSON(&input); err != nil {
+		context.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	u, err := s.createUser(c, in.Email, in.Password)
+	registeredUser, err := server.createUser(context, input.Email, input.Password)
 	if errors.Is(err, user.ErrEmailTaken) {
-		c.JSON(http.StatusConflict, gin.H{"error": "email already registered"})
+		context.JSON(http.StatusConflict, gin.H{"error": "email already registered"})
 		return
 	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create user"})
+		context.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create user"})
 		return
 	}
-	c.JSON(http.StatusCreated, u)
+	context.JSON(http.StatusCreated, registeredUser)
 }
 
-func (s *Server) apiLogin(c *gin.Context) {
-	var in credentials
-	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+func (server *Server) apiLogin(context *gin.Context) {
+	var input credentials
+	if err := context.ShouldBindJSON(&input); err != nil {
+		context.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	u, err := s.authenticate(c, in.Email, in.Password)
+	authenticatedUser, err := server.authenticate(context, input.Email, input.Password)
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid email or password"})
+		context.JSON(http.StatusUnauthorized, gin.H{"error": "invalid email or password"})
 		return
 	}
 
-	s.respondWithTokens(c, u.ID)
+	server.respondWithTokens(context, authenticatedUser.ID)
 }
 
-func (s *Server) apiRefresh(c *gin.Context) {
-	var in struct {
+func (server *Server) apiRefresh(context *gin.Context) {
+	var input struct {
 		RefreshToken string `json:"refresh_token" binding:"required"`
 	}
-	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if err := context.ShouldBindJSON(&input); err != nil {
+		context.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	userID, newRefresh, err := s.auth.Rotate(c.Request.Context(), in.RefreshToken)
+	userID, newRefreshToken, err := server.auth.Rotate(context.Request.Context(), input.RefreshToken)
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid refresh token"})
+		context.JSON(http.StatusUnauthorized, gin.H{"error": "invalid refresh token"})
 		return
 	}
 
-	access, err := s.auth.IssueAccess(userID)
+	accessToken, err := server.auth.IssueAccess(userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to issue token"})
+		context.JSON(http.StatusInternalServerError, gin.H{"error": "failed to issue token"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"access_token":  access,
-		"refresh_token": newRefresh,
-		"expires_in":    s.auth.AccessTTLSeconds(),
+	context.JSON(http.StatusOK, gin.H{
+		"access_token":  accessToken,
+		"refresh_token": newRefreshToken,
+		"expires_in":    server.auth.AccessTTLSeconds(),
 		"token_type":    "Bearer",
 	})
 }
 
-func (s *Server) apiLogout(c *gin.Context) {
-	var in struct {
+func (server *Server) apiLogout(context *gin.Context) {
+	var input struct {
 		RefreshToken string `json:"refresh_token" binding:"required"`
 	}
-	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if err := context.ShouldBindJSON(&input); err != nil {
+		context.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	_ = s.auth.Revoke(c.Request.Context(), in.RefreshToken)
-	c.Status(http.StatusNoContent)
+	_ = server.auth.Revoke(context.Request.Context(), input.RefreshToken)
+	context.Status(http.StatusNoContent)
 }
 
-func (s *Server) apiMe(c *gin.Context) {
-	u, err := s.users.ByID(c.Request.Context(), currentUserID(c))
+func (server *Server) apiMe(context *gin.Context) {
+	currentUser, err := server.users.ByID(context.Request.Context(), currentUserID(context))
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+		context.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
 		return
 	}
-	c.JSON(http.StatusOK, u)
+	context.JSON(http.StatusOK, currentUser)
 }
 
 // ---------- HTML-страницы ----------
 
-func (s *Server) registerPage(c *gin.Context) {
-	c.HTML(http.StatusOK, "register.html", gin.H{"title": "Регистрация"})
+func (server *Server) registerPage(context *gin.Context) {
+	context.HTML(http.StatusOK, "register.html", gin.H{"title": "Регистрация"})
 }
 
-func (s *Server) registerSubmit(c *gin.Context) {
-	email := strings.TrimSpace(c.PostForm("email"))
-	password := c.PostForm("password")
+func (server *Server) registerSubmit(context *gin.Context) {
+	email := strings.TrimSpace(context.PostForm("email"))
+	password := context.PostForm("password")
 
-	renderErr := func(status int, msg string) {
-		c.HTML(status, "register.html", gin.H{"title": "Регистрация", "error": msg, "email": email})
+	renderError := func(status int, message string) {
+		context.HTML(status, "register.html", gin.H{"title": "Регистрация", "error": message, "email": email})
 	}
 
 	if len(password) < 8 {
-		renderErr(http.StatusUnprocessableEntity, "Пароль должен быть не короче 8 символов")
+		renderError(http.StatusUnprocessableEntity, "Пароль должен быть не короче 8 символов")
 		return
 	}
 
-	u, err := s.createUser(c, email, password)
+	newUser, err := server.createUser(context, email, password)
 	if errors.Is(err, user.ErrEmailTaken) {
-		renderErr(http.StatusConflict, "Этот email уже зарегистрирован")
+		renderError(http.StatusConflict, "Этот email уже зарегистрирован")
 		return
 	}
 	if err != nil {
-		renderErr(http.StatusInternalServerError, "Что-то пошло не так, попробуйте позже")
+		renderError(http.StatusInternalServerError, "Что-то пошло не так, попробуйте позже")
 		return
 	}
 
-	s.signIn(c, u.ID)
-	c.Redirect(http.StatusSeeOther, "/tasks")
+	server.signIn(context, newUser.ID)
+	context.Redirect(http.StatusSeeOther, "/tasks")
 }
 
-func (s *Server) loginPage(c *gin.Context) {
-	c.HTML(http.StatusOK, "login.html", gin.H{"title": "Вход"})
+func (server *Server) loginPage(context *gin.Context) {
+	context.HTML(http.StatusOK, "login.html", gin.H{"title": "Вход"})
 }
 
-func (s *Server) loginSubmit(c *gin.Context) {
-	email := strings.TrimSpace(c.PostForm("email"))
-	password := c.PostForm("password")
+func (server *Server) loginSubmit(context *gin.Context) {
+	email := strings.TrimSpace(context.PostForm("email"))
+	password := context.PostForm("password")
 
-	u, err := s.authenticate(c, email, password)
+	authenticatedUser, err := server.authenticate(context, email, password)
 	if err != nil {
-		c.HTML(http.StatusUnauthorized, "login.html", gin.H{
+		context.HTML(http.StatusUnauthorized, "login.html", gin.H{
 			"title": "Вход", "error": "Неверный email или пароль", "email": email,
 		})
 		return
 	}
 
-	s.signIn(c, u.ID)
-	c.Redirect(http.StatusSeeOther, "/tasks")
+	server.signIn(context, authenticatedUser.ID)
+	context.Redirect(http.StatusSeeOther, "/tasks")
 }
 
-func (s *Server) logoutSubmit(c *gin.Context) {
-	sess := sessions.Default(c)
-	sess.Clear()
-	_ = sess.Save()
-	c.Redirect(http.StatusSeeOther, "/")
+func (server *Server) logoutSubmit(context *gin.Context) {
+	session := sessions.Default(context)
+	session.Clear()
+	_ = session.Save()
+	context.Redirect(http.StatusSeeOther, "/")
 }
 
 // ---------- общая логика ----------
 
-func (s *Server) createUser(c *gin.Context, email, password string) (*user.User, error) {
+func (server *Server) createUser(context *gin.Context, email, password string) (*user.User, error) {
 	hash, err := auth.HashPassword(password)
 	if err != nil {
 		return nil, err
 	}
-	return s.users.Create(c.Request.Context(), email, hash)
+	return server.users.Create(context.Request.Context(), email, hash)
 }
 
 // Одинаковая ошибка на "нет пользователя" и "неверный пароль" —
 // чтобы перебором нельзя было узнать зарегистрированные email.
-func (s *Server) authenticate(c *gin.Context, email, password string) (*user.User, error) {
-	u, err := s.users.ByEmail(c.Request.Context(), email)
-	if err != nil || !auth.CheckPassword(u.PasswordHash, password) {
+func (server *Server) authenticate(context *gin.Context, email, password string) (*user.User, error) {
+	foundUser, err := server.users.ByEmail(context.Request.Context(), email)
+	if err != nil || !auth.CheckPassword(foundUser.PasswordHash, password) {
 		return nil, errors.New("invalid credentials")
 	}
-	return u, nil
+	return foundUser, nil
 }
 
-func (s *Server) signIn(c *gin.Context, userID int64) {
-	sess := sessions.Default(c)
-	sess.Set("user_id", userID)
-	_ = sess.Save()
+func (server *Server) signIn(context *gin.Context, userID int64) {
+	session := sessions.Default(context)
+	session.Set("user_id", userID)
+	_ = session.Save()
 }
 
-func (s *Server) respondWithTokens(c *gin.Context, userID int64) {
-	ctx := c.Request.Context()
-	access, err := s.auth.IssueAccess(userID)
+func (server *Server) respondWithTokens(context *gin.Context, userID int64) {
+	requestContext := context.Request.Context()
+	accessToken, err := server.auth.IssueAccess(userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to issue token"})
+		context.JSON(http.StatusInternalServerError, gin.H{"error": "failed to issue token"})
 		return
 	}
-	refresh, err := s.auth.IssueRefresh(ctx, userID)
+	refreshToken, err := server.auth.IssueRefresh(requestContext, userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to issue token"})
+		context.JSON(http.StatusInternalServerError, gin.H{"error": "failed to issue token"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"access_token":  access,
-		"refresh_token": refresh,
-		"expires_in":    s.auth.AccessTTLSeconds(),
+	context.JSON(http.StatusOK, gin.H{
+		"access_token":  accessToken,
+		"refresh_token": refreshToken,
+		"expires_in":    server.auth.AccessTTLSeconds(),
 		"token_type":    "Bearer",
 	})
 }

@@ -6,7 +6,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"gin-demo/internal/auth"
+	"golang/internal/auth"
+	"golang/internal/db/dbgen"
 )
 
 // seedUser — пользователь, создаваемый сидом, вместе с его задачами.
@@ -40,9 +41,11 @@ var seedUsers = []seedUser{
 
 // Seed заполняет базу демо-данными. Аналог rails db:seed.
 // Идемпотентно: если пользователи уже есть — ничего не делает.
-func Seed(ctx context.Context, pool *pgxpool.Pool) error {
-	var count int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&count); err != nil {
+func Seed(context context.Context, pool *pgxpool.Pool) error {
+	queries := dbgen.New(pool)
+
+	count, err := queries.CountUsers(context)
+	if err != nil {
 		return err
 	}
 	if count > 0 {
@@ -50,29 +53,31 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 		return nil
 	}
 
-	for _, su := range seedUsers {
+	for _, user := range seedUsers {
 		// Пароль храним как bcrypt-хэш — точно так же, как при регистрации.
-		hash, err := auth.HashPassword(su.password)
+		hash, err := auth.HashPassword(user.password)
 		if err != nil {
 			return err
 		}
 
-		var userID int64
-		err = pool.QueryRow(ctx,
-			`INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id`,
-			su.email, hash).Scan(&userID)
+		createdUser, err := queries.CreateUser(context, dbgen.CreateUserParams{
+			Email:        user.email,
+			PasswordHash: hash,
+		})
 		if err != nil {
-			return fmt.Errorf("seed user %s: %w", su.email, err)
+			return fmt.Errorf("seed user %s: %w", user.email, err)
 		}
 
-		for _, title := range su.tasks {
-			if _, err := pool.Exec(ctx,
-				`INSERT INTO tasks (user_id, title) VALUES ($1, $2)`, userID, title); err != nil {
+		for _, title := range user.tasks {
+			if _, err := queries.CreateTask(context, dbgen.CreateTaskParams{
+				UserID: createdUser.ID,
+				Title:  title,
+			}); err != nil {
 				return fmt.Errorf("seed task %q: %w", title, err)
 			}
 		}
 		fmt.Printf("seed: created %s (password: %s) with %d tasks\n",
-			su.email, su.password, len(su.tasks))
+			user.email, user.password, len(user.tasks))
 	}
 	return nil
 }

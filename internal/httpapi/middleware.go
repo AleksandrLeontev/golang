@@ -9,39 +9,39 @@ import (
 )
 
 // jwtAuth — для REST API: Bearer-токен в заголовке Authorization.
-func (s *Server) jwtAuth() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		tokenStr, found := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
-		if !found || tokenStr == "" {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing bearer token"})
+func (server *Server) jwtAuth() gin.HandlerFunc {
+	return func(context *gin.Context) {
+		bearerToken, found := strings.CutPrefix(context.GetHeader("Authorization"), "Bearer ")
+		if !found || bearerToken == "" {
+			context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing bearer token"})
 			return
 		}
-		claims, err := s.auth.ParseAccess(tokenStr)
+		claims, err := server.auth.ParseAccess(bearerToken)
 		if err != nil {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid or expired token"})
+			context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid or expired token"})
 			return
 		}
-		c.Set("userID", claims.UserID)
-		c.Next()
+		context.Set("userID", claims.UserID)
+		context.Next()
 	}
 }
 
 // sessionAuth — для HTML-страниц: user_id в сессионной cookie,
 // незалогиненных отправляем на /login.
-func (s *Server) sessionAuth() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		uid := sessions.Default(c).Get("user_id")
-		id, ok := uid.(int64)
+func (server *Server) sessionAuth() gin.HandlerFunc {
+	return func(context *gin.Context) {
+		rawUserID := sessions.Default(context).Get("user_id")
+		userID, ok := rawUserID.(int64)
 		if !ok {
-			c.Redirect(http.StatusSeeOther, "/login")
-			c.Abort()
+			context.Redirect(http.StatusSeeOther, "/login")
+			context.Abort()
 			return
 		}
-		c.Set("userID", id)
-		c.Next()
+		context.Set("userID", userID)
+		context.Next()
 	}
 }
 
-func currentUserID(c *gin.Context) int64 {
-	return c.GetInt64("userID")
+func currentUserID(context *gin.Context) int64 {
+	return context.GetInt64("userID")
 }

@@ -22,6 +22,14 @@ type Config struct {
 	DatabaseURL   string
 	JWTSecret     string
 	SessionSecret string
+	// GinMode — режим gin: debug, release или test. Задаётся через GIN_MODE.
+	// Gin читает эту переменную при инициализации пакета — до main() и до
+	// загрузки .env, поэтому httpapi.NewServer выставляет режим явно.
+	GinMode string
+	// LogLevel — минимальный уровень логов: debug, info, warn, error.
+	// Задаётся через LOG_LEVEL; пустое значение = debug для GIN_MODE=debug,
+	// info для остальных режимов (см. internal/logging).
+	LogLevel string
 }
 
 // DBConfig — составные части подключения к Postgres. Нужны отдельно от
@@ -38,12 +46,14 @@ type DBConfig struct {
 
 func Load() *Config {
 	loadEnvOnce()
-	db := LoadDB()
+	databaseConfig := LoadDB()
 	return &Config{
 		Port:          env("PORT", "8080"),
-		DatabaseURL:   env("DATABASE_URL", db.URL(db.Name)),
+		DatabaseURL:   env("DATABASE_URL", databaseConfig.URL(databaseConfig.Name)),
 		JWTSecret:     env("JWT_SECRET", "dev-jwt-secret-change-me"),
 		SessionSecret: env("SESSION_SECRET", "dev-session-secret-change-me"),
+		GinMode:       env("GIN_MODE", "debug"),
+		LogLevel:      env("LOG_LEVEL", ""),
 	}
 }
 
@@ -54,35 +64,35 @@ func LoadDB() DBConfig {
 		Port:     env("DB_PORT", "5432"),
 		User:     env("DB_USER", ""),     // пусто = текущий пользователь ОС (как psql)
 		Password: env("DB_PASSWORD", ""), // пусто = trust/peer auth локально
-		Name:     env("DB_NAME", "gindemo"),
+		Name:     env("DB_NAME", "golang"),
 		SSLMode:  env("DB_SSLMODE", "disable"),
 	}
 }
 
-// URL собирает postgres://... строку подключения к базе dbName.
+// URL собирает postgres://... строку подключения к базе databaseName.
 // Логин/пароль URL-экранируются, так что спецсимволы в пароле безопасны.
-func (d DBConfig) URL(dbName string) string {
-	u := url.URL{
+func (dbConfig DBConfig) URL(databaseName string) string {
+	databaseURL := url.URL{
 		Scheme: "postgres",
-		Host:   net.JoinHostPort(d.Host, d.Port),
-		Path:   dbName,
+		Host:   net.JoinHostPort(dbConfig.Host, dbConfig.Port),
+		Path:   databaseName,
 	}
-	if d.User != "" {
-		if d.Password != "" {
-			u.User = url.UserPassword(d.User, d.Password)
+	if dbConfig.User != "" {
+		if dbConfig.Password != "" {
+			databaseURL.User = url.UserPassword(dbConfig.User, dbConfig.Password)
 		} else {
-			u.User = url.User(d.User)
+			databaseURL.User = url.User(dbConfig.User)
 		}
 	}
-	q := u.Query()
-	q.Set("sslmode", d.SSLMode)
-	u.RawQuery = q.Encode()
-	return u.String()
+	query := databaseURL.Query()
+	query.Set("sslmode", dbConfig.SSLMode)
+	databaseURL.RawQuery = query.Encode()
+	return databaseURL.String()
 }
 
 func env(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
+	if value := os.Getenv(key); value != "" {
+		return value
 	}
 	return fallback
 }

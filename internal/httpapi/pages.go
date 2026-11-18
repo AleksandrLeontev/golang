@@ -7,14 +7,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func (s *Server) homePage(c *gin.Context) {
+func (server *Server) homePage(context *gin.Context) {
 	data := gin.H{"title": "Главная"}
 
-	if uid, ok := sessions.Default(c).Get("user_id").(int64); ok {
-		if u, err := s.users.ByID(c.Request.Context(), uid); err == nil {
-			data["user"] = u
+	if userID, ok := sessions.Default(context).Get("user_id").(int64); ok {
+		if user, err := server.users.ByID(context.Request.Context(), userID); err == nil {
+			data["user"] = user
 		}
 	}
 
-	c.HTML(http.StatusOK, "home.html", data)
+	context.HTML(http.StatusOK, "home.html", data)
 }

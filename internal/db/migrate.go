@@ -17,17 +17,17 @@ var migrationsFS embed.FS
 // Аналог rails db:migrate. Goose сам ведёт таблицу goose_db_version,
 // поэтому повторный запуск безопасен (как и в Rails).
 func Migrate(databaseURL string) error {
-	sqlDB, err := sql.Open("pgx", databaseURL)
+	database, err := sql.Open("pgx", databaseURL)
 	if err != nil {
 		return err
 	}
-	defer sqlDB.Close()
+	defer database.Close()
 
 	goose.SetBaseFS(migrationsFS)
 	if err := goose.SetDialect("postgres"); err != nil {
 		return err
 	}
-	if err := goose.Up(sqlDB, "migrations"); err != nil {
+	if err := goose.Up(database, "migrations"); err != nil {
 		return fmt.Errorf("apply migrations: %w", err)
 	}
 	return nil

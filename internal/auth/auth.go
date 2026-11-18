@@ -8,13 +8,16 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
+
+	"golang/internal/db/dbgen"
 )
 
 func HashPassword(password string) (string, error) {
-	h, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	return string(h), err
+	hashBytes, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	return string(hashBytes), err
 }
 
 func CheckPassword(hash, password string) bool {
@@ -33,6 +36,7 @@ type Service struct {
 	accessTTL  time.Duration
 	refreshTTL time.Duration
 	pool       *pgxpool.Pool
+	queries    *dbgen.Queries
 }
 
 func NewService(secret string, pool *pgxpool.Pool) *Service {
@@ -41,33 +45,34 @@ func NewService(secret string, pool *pgxpool.Pool) *Service {
 		accessTTL:  15 * time.Minute,
 		refreshTTL: 7 * 24 * time.Hour,
 		pool:       pool,
+		queries:    dbgen.New(pool),
 	}
 }
 
-func (s *Service) AccessTTLSeconds() int {
-	return int(s.accessTTL.Seconds())
+func (service *Service) AccessTTLSeconds() int {
+	return int(service.accessTTL.Seconds())
 }
 
 // --- Access token: JWT, проверяется локально, без БД ---
 
-func (s *Service) IssueAccess(userID int64) (string, error) {
+func (service *Service) IssueAccess(userID int64) (string, error) {
 	claims := Claims{
 		UserID: userID,
 		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(s.accessTTL)),
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(service.accessTTL)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
-			Issuer:    "gin-demo",
+			Issuer:    "golang",
 		},
 	}
-	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.secret)
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(service.secret)
 }
 
-func (s *Service) ParseAccess(tokenStr string) (*Claims, error) {
-	token, err := jwt.ParseWithClaims(tokenStr, &Claims{}, func(t *jwt.Token) (any, error) {
-		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+func (service *Service) ParseAccess(tokenString string) (*Claims, error) {
+	token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(jwtToken *jwt.Token) (any, error) {
+		if _, ok := jwtToken.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, errors.New("unexpected signing method")
 		}
-		return s.secret, nil
+		return service.secret, nil
 	})
 	if err != nil {
 		return nil, err
@@ -81,58 +86,64 @@ func (s *Service) ParseAccess(tokenStr string) (*Claims, error) {
 
 // --- Refresh token: случайная строка, хранится в БД и отзывается мгновенно ---
 
-func (s *Service) IssueRefresh(ctx context.Context, userID int64) (string, error) {
+func (service *Service) IssueRefresh(context context.Context, userID int64) (string, error) {
 	token, err := randomToken()
 	if err != nil {
 		return "", err
 	}
-	_, err = s.pool.Exec(ctx,
-		`INSERT INTO refresh_tokens (token, user_id, expires_at) VALUES ($1, $2, $3)`,
-		token, userID, time.Now().Add(s.refreshTTL))
+	err = service.queries.CreateRefreshToken(context, dbgen.CreateRefreshTokenParams{
+		Token:     token,
+		UserID:    userID,
+		ExpiresAt: time.Now().Add(service.refreshTTL),
+	})
 	return token, err
 }
 
 // Rotate атомарно: старый токен удаляется, новый выдаётся в той же транзакции.
 // Повторное использование старого токена = признак кражи → 401.
-func (s *Service) Rotate(ctx context.Context, old string) (userID int64, newToken string, err error) {
-	tx, err := s.pool.Begin(ctx)
+func (service *Service) Rotate(context context.Context, oldToken string) (userID int64, newToken string, err error) {
+	transaction, err := service.pool.Begin(context)
 	if err != nil {
 		return 0, "", err
 	}
-	defer tx.Rollback(ctx)
+	defer transaction.Rollback(context)
 
-	err = tx.QueryRow(ctx,
-		`DELETE FROM refresh_tokens WHERE token = $1 AND expires_at > now() RETURNING user_id`,
-		old).Scan(&userID)
-	if err != nil {
+	queries := service.queries.WithTx(transaction)
+
+	userID, err = queries.ConsumeRefreshToken(context, oldToken)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, "", ErrInvalidRefresh
+	}
+	if err != nil {
+		return 0, "", err
 	}
 
 	newToken, err = randomToken()
 	if err != nil {
 		return 0, "", err
 	}
-	if _, err := tx.Exec(ctx,
-		`INSERT INTO refresh_tokens (token, user_id, expires_at) VALUES ($1, $2, $3)`,
-		newToken, userID, time.Now().Add(s.refreshTTL)); err != nil {
+	if err := queries.CreateRefreshToken(context, dbgen.CreateRefreshTokenParams{
+		Token:     newToken,
+		UserID:    userID,
+		ExpiresAt: time.Now().Add(service.refreshTTL),
+	}); err != nil {
 		return 0, "", err
 	}
 
-	if err := tx.Commit(ctx); err != nil {
+	if err := transaction.Commit(context); err != nil {
 		return 0, "", err
 	}
 	return userID, newToken, nil
 }
 
-func (s *Service) Revoke(ctx context.Context, token string) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM refresh_tokens WHERE token = $1`, token)
-	return err
+func (service *Service) Revoke(context context.Context, token string) error {
+	return service.queries.RevokeRefreshToken(context, token)
 }
 
 func randomToken() (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
+	tokenBytes := make([]byte, 32)
+	if _, err := rand.Read(tokenBytes); err != nil {
 		return "", err
 	}
-	return hex.EncodeToString(b), nil
+	return hex.EncodeToString(tokenBytes), nil
 }

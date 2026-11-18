@@ -14,11 +14,12 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"log/slog"
 	"os"
 	"time"
 
-	"gin-demo/internal/config"
-	"gin-demo/internal/db"
+	"golang/internal/config"
+	"golang/internal/db"
 )
 
 func main() {
@@ -27,87 +28,87 @@ func main() {
 		os.Exit(1)
 	}
 
-	cmd := os.Args[1]
-	cfg := config.LoadDB()
+	command := os.Args[1]
+	dbConfig := config.LoadDB()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	timeoutContext, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	var err error
-	switch cmd {
+	switch command {
 	case "create":
-		err = create(ctx, cfg)
+		err = create(timeoutContext, dbConfig)
 	case "migrate":
-		err = migrate(cfg)
+		err = migrate(dbConfig)
 	case "seed":
-		err = seed(ctx, cfg)
+		err = seed(timeoutContext, dbConfig)
 	case "setup":
-		err = setup(ctx, cfg)
+		err = setup(timeoutContext, dbConfig)
 	case "drop":
-		err = drop(ctx, cfg)
+		err = drop(timeoutContext, dbConfig)
 	case "reset":
-		if err = drop(ctx, cfg); err == nil {
-			err = setup(ctx, cfg)
+		if err = drop(timeoutContext, dbConfig); err == nil {
+			err = setup(timeoutContext, dbConfig)
 		}
 	case "help", "-h", "--help":
 		usage()
 		return
 	default:
-		fmt.Fprintf(os.Stderr, "unknown command %q\n\n", cmd)
+		fmt.Fprintf(os.Stderr, "unknown command %q\n\n", command)
 		usage()
 		os.Exit(1)
 	}
 
 	if err != nil {
-		log.Fatalf("db %s: %v", cmd, err)
+		log.Fatalf("db %s: %v", command, err)
 	}
 }
 
-func create(ctx context.Context, cfg config.DBConfig) error {
-	created, err := db.EnsureDatabase(ctx, cfg)
+func create(context context.Context, dbConfig config.DBConfig) error {
+	created, err := db.EnsureDatabase(context, dbConfig)
 	if err != nil {
 		return err
 	}
 	if created {
-		fmt.Printf("database %q created\n", cfg.Name)
+		fmt.Printf("database %q created\n", dbConfig.Name)
 	} else {
-		fmt.Printf("database %q already exists\n", cfg.Name)
+		fmt.Printf("database %q already exists\n", dbConfig.Name)
 	}
 	return nil
 }
 
-func migrate(cfg config.DBConfig) error {
-	if err := db.Migrate(cfg.URL(cfg.Name)); err != nil {
+func migrate(dbConfig config.DBConfig) error {
+	if err := db.Migrate(dbConfig.URL(dbConfig.Name)); err != nil {
 		return err
 	}
 	fmt.Println("migrations applied")
 	return nil
 }
 
-func seed(ctx context.Context, cfg config.DBConfig) error {
-	pool, err := db.Connect(ctx, cfg.URL(cfg.Name))
+func seed(context context.Context, dbConfig config.DBConfig) error {
+	pool, err := db.Connect(context, dbConfig.URL(dbConfig.Name), slog.Default())
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
-	return db.Seed(ctx, pool)
+	return db.Seed(context, pool)
 }
 
-func setup(ctx context.Context, cfg config.DBConfig) error {
-	if err := create(ctx, cfg); err != nil {
+func setup(context context.Context, dbConfig config.DBConfig) error {
+	if err := create(context, dbConfig); err != nil {
 		return err
 	}
-	if err := migrate(cfg); err != nil {
+	if err := migrate(dbConfig); err != nil {
 		return err
 	}
-	return seed(ctx, cfg)
+	return seed(context, dbConfig)
 }
 
-func drop(ctx context.Context, cfg config.DBConfig) error {
-	if err := db.DropDatabase(ctx, cfg); err != nil {
+func drop(context context.Context, dbConfig config.DBConfig) error {
+	if err := db.DropDatabase(context, dbConfig); err != nil {
 		return err
 	}
-	fmt.Printf("database %q dropped\n", cfg.Name)
+	fmt.Printf("database %q dropped\n", dbConfig.Name)
 	return nil
 }
 

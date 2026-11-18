@@ -2,26 +2,33 @@ package main
 
 import (
 	"context"
-	"log"
+	"log/slog"
+	"os"
 
-	"gin-demo/internal/config"
-	"gin-demo/internal/db"
-	"gin-demo/internal/httpapi"
+	"golang/internal/config"
+	"golang/internal/db"
+	"golang/internal/httpapi"
+	"golang/internal/logging"
 )
 
 func main() {
-	cfg := config.Load()
+	appConfig := config.Load()
 
-	ctx := context.Background()
-	pool, err := db.Connect(ctx, cfg.DatabaseURL)
+	logger := logging.New(appConfig)
+	slog.SetDefault(logger)
+
+	pool, err := db.Connect(context.Background(), appConfig.DatabaseURL, logger)
 	if err != nil {
-		log.Fatalf("connect to database: %v\nhint: run `go run ./cmd/db setup` first (аналог rails db:setup)", err)
+		logger.Error("connect to database", "error", err,
+			"hint", "run `go run ./cmd/db setup` first (аналог rails db:setup)")
+		os.Exit(1)
 	}
 	defer pool.Close()
 
-	srv := httpapi.NewServer(cfg, pool)
-	log.Printf("listening on http://localhost:%s", cfg.Port)
-	if err := srv.Run(":" + cfg.Port); err != nil {
-		log.Fatal(err)
+	server := httpapi.NewServer(appConfig, pool, logger)
+	logger.Info("listening", "addr", "http://localhost:"+appConfig.Port)
+	if err := server.Run(":" + appConfig.Port); err != nil {
+		logger.Error("server stopped", "error", err)
+		os.Exit(1)
 	}
 }

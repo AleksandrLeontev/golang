@@ -8,7 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gin-demo/internal/task"
+	"golang/internal/task"
 )
 
 // ---------- REST API ----------
@@ -18,141 +18,141 @@ type taskInput struct {
 	Done  bool   `json:"done"`
 }
 
-func (s *Server) apiListTasks(c *gin.Context) {
-	tasks, err := s.tasks.List(c.Request.Context(), currentUserID(c))
+func (server *Server) apiListTasks(context *gin.Context) {
+	tasks, err := server.tasks.List(context.Request.Context(), currentUserID(context))
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list tasks"})
+		context.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list tasks"})
 		return
 	}
-	c.JSON(http.StatusOK, tasks)
+	context.JSON(http.StatusOK, tasks)
 }
 
-func (s *Server) apiGetTask(c *gin.Context) {
-	id, ok := parseID(c)
+func (server *Server) apiGetTask(context *gin.Context) {
+	id, ok := parseID(context)
 	if !ok {
 		return
 	}
-	t, err := s.tasks.Get(c.Request.Context(), currentUserID(c), id)
+	foundTask, err := server.tasks.Get(context.Request.Context(), currentUserID(context), id)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "task not found"})
+		context.JSON(http.StatusNotFound, gin.H{"error": "task not found"})
 		return
 	}
-	c.JSON(http.StatusOK, t)
+	context.JSON(http.StatusOK, foundTask)
 }
 
-func (s *Server) apiCreateTask(c *gin.Context) {
-	var in taskInput
-	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+func (server *Server) apiCreateTask(context *gin.Context) {
+	var input taskInput
+	if err := context.ShouldBindJSON(&input); err != nil {
+		context.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	t, err := s.tasks.Create(c.Request.Context(), currentUserID(c), in.Title)
+	createdTask, err := server.tasks.Create(context.Request.Context(), currentUserID(context), input.Title)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create task"})
+		context.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create task"})
 		return
 	}
-	c.JSON(http.StatusCreated, t)
+	context.JSON(http.StatusCreated, createdTask)
 }
 
-func (s *Server) apiUpdateTask(c *gin.Context) {
-	id, ok := parseID(c)
+func (server *Server) apiUpdateTask(context *gin.Context) {
+	id, ok := parseID(context)
 	if !ok {
 		return
 	}
-	var in taskInput
-	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	var input taskInput
+	if err := context.ShouldBindJSON(&input); err != nil {
+		context.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	t, err := s.tasks.Update(c.Request.Context(), currentUserID(c), id, in.Title, in.Done)
+	updatedTask, err := server.tasks.Update(context.Request.Context(), currentUserID(context), id, input.Title, input.Done)
 	if errors.Is(err, task.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "task not found"})
+		context.JSON(http.StatusNotFound, gin.H{"error": "task not found"})
 		return
 	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update task"})
+		context.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update task"})
 		return
 	}
-	c.JSON(http.StatusOK, t)
+	context.JSON(http.StatusOK, updatedTask)
 }
 
-func (s *Server) apiDeleteTask(c *gin.Context) {
-	id, ok := parseID(c)
+func (server *Server) apiDeleteTask(context *gin.Context) {
+	id, ok := parseID(context)
 	if !ok {
 		return
 	}
-	err := s.tasks.Delete(c.Request.Context(), currentUserID(c), id)
+	err := server.tasks.Delete(context.Request.Context(), currentUserID(context), id)
 	if errors.Is(err, task.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "task not found"})
+		context.JSON(http.StatusNotFound, gin.H{"error": "task not found"})
 		return
 	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete task"})
+		context.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete task"})
 		return
 	}
-	c.Status(http.StatusNoContent)
+	context.Status(http.StatusNoContent)
 }
 
 // ---------- HTML-страницы ----------
 
-func (s *Server) tasksPage(c *gin.Context) {
-	ctx := c.Request.Context()
-	uid := currentUserID(c)
+func (server *Server) tasksPage(context *gin.Context) {
+	requestContext := context.Request.Context()
+	userID := currentUserID(context)
 
-	tasks, err := s.tasks.List(ctx, uid)
+	tasks, err := server.tasks.List(requestContext, userID)
 	if err != nil {
-		c.HTML(http.StatusInternalServerError, "tasks.html", gin.H{"title": "Задачи", "error": "Не удалось загрузить задачи"})
+		context.HTML(http.StatusInternalServerError, "tasks.html", gin.H{"title": "Задачи", "error": "Не удалось загрузить задачи"})
 		return
 	}
-	u, _ := s.users.ByID(ctx, uid)
+	user, _ := server.users.ByID(requestContext, userID)
 
-	c.HTML(http.StatusOK, "tasks.html", gin.H{
+	context.HTML(http.StatusOK, "tasks.html", gin.H{
 		"title": "Задачи",
 		"tasks": tasks,
-		"user":  u,
+		"user":  user,
 	})
 }
 
-func (s *Server) taskCreateForm(c *gin.Context) {
-	title := strings.TrimSpace(c.PostForm("title"))
+func (server *Server) taskCreateForm(context *gin.Context) {
+	title := strings.TrimSpace(context.PostForm("title"))
 	if len(title) >= 3 {
-		_, _ = s.tasks.Create(c.Request.Context(), currentUserID(c), title)
+		_, _ = server.tasks.Create(context.Request.Context(), currentUserID(context), title)
 	}
-	c.Redirect(http.StatusSeeOther, "/tasks")
+	context.Redirect(http.StatusSeeOther, "/tasks")
 }
 
-func (s *Server) taskToggleForm(c *gin.Context) {
-	id, ok := parseID(c)
+func (server *Server) taskToggleForm(context *gin.Context) {
+	id, ok := parseID(context)
 	if !ok {
 		return
 	}
-	ctx := c.Request.Context()
-	uid := currentUserID(c)
+	requestContext := context.Request.Context()
+	userID := currentUserID(context)
 
-	if t, err := s.tasks.Get(ctx, uid, id); err == nil {
-		_, _ = s.tasks.Update(ctx, uid, id, t.Title, !t.Done)
+	if existingTask, err := server.tasks.Get(requestContext, userID, id); err == nil {
+		_, _ = server.tasks.Update(requestContext, userID, id, existingTask.Title, !existingTask.Done)
 	}
-	c.Redirect(http.StatusSeeOther, "/tasks")
+	context.Redirect(http.StatusSeeOther, "/tasks")
 }
 
-func (s *Server) taskDeleteForm(c *gin.Context) {
-	id, ok := parseID(c)
+func (server *Server) taskDeleteForm(context *gin.Context) {
+	id, ok := parseID(context)
 	if !ok {
 		return
 	}
-	_ = s.tasks.Delete(c.Request.Context(), currentUserID(c), id)
-	c.Redirect(http.StatusSeeOther, "/tasks")
+	_ = server.tasks.Delete(context.Request.Context(), currentUserID(context), id)
+	context.Redirect(http.StatusSeeOther, "/tasks")
 }
 
 // ---------- helpers ----------
 
-func parseID(c *gin.Context) (int64, bool) {
-	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+func parseID(context *gin.Context) (int64, bool) {
+	id, err := strconv.ParseInt(context.Param("id"), 10, 64)
 	if err != nil {
-		if c.ContentType() == "application/json" || strings.HasPrefix(c.FullPath(), "/api/") {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		if context.ContentType() == "application/json" || strings.HasPrefix(context.FullPath(), "/api/") {
+			context.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
 		} else {
-			c.Redirect(http.StatusSeeOther, "/tasks")
+			context.Redirect(http.StatusSeeOther, "/tasks")
 		}
 		return 0, false
 	}

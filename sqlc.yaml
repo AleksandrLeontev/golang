@@ -1,0 +1,24 @@
+# sqlc: из SQL-запросов в internal/db/queries генерирует типизированный
+# Go-код в internal/db/dbgen. Схему берёт из goose-миграций, поэтому
+# сгенерированные типы всегда совпадают с реальной базой.
+# Генерация: make generate (go tool sqlc generate).
+version: "2"
+sql:
+  - engine: "postgresql"
+    schema: "internal/db/migrations"
+    queries: "internal/db/queries"
+    gen:
+      go:
+        package: "dbgen"
+        out: "internal/db/dbgen"
+        sql_package: "pgx/v5"
+        emit_json_tags: true
+        overrides:
+          # TIMESTAMPTZ → time.Time, а не pgtype.Timestamptz.
+          - db_type: "timestamptz"
+            go_type: "time.Time"
+          # Эти поля никогда не отдаём наружу в JSON.
+          - column: "users.password_hash"
+            go_struct_tag: 'json:"-"'
+          - column: "tasks.user_id"
+            go_struct_tag: 'json:"-"'
