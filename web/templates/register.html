@@ -1,16 +1,17 @@
 {{template "head" .}}
-<div class="card auth-card">
-  <h1>Регистрация</h1>
-  {{if .error}}<p class="alert">{{.error}}</p>{{end}}
+<div class="mx-auto max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-7 shadow-xl shadow-black/10 sm:p-8">
+  <h1 class="text-2xl font-bold">Регистрация</h1>
+  <p class="mt-2 text-sm text-slate-400">Создайте аккаунт для постановки задач агентам.</p>
+  <div class="mt-5">{{template "error" .error}}</div>
   <form method="post" action="/register">
-    <label>Email
-      <input type="email" name="email" value="{{.email}}" required autofocus>
+    <label class="mb-4 block text-sm font-medium">Email
+      <input type="email" name="email" value="{{.email}}" required autofocus class="{{template "input-class" .}}">
     </label>
-    <label>Пароль <span class="muted">(минимум 8 символов)</span>
-      <input type="password" name="password" minlength="8" required>
+    <label class="mb-6 block text-sm font-medium">Пароль <span class="font-normal text-slate-500">(минимум 8 символов)</span>
+      <input type="password" name="password" minlength="8" required class="{{template "input-class" .}}">
     </label>
-    <button type="submit" class="btn">Создать аккаунт</button>
+    <button type="submit" class="{{template "submit-class" .}} w-full">Создать аккаунт</button>
   </form>
-  <p class="muted">Уже есть аккаунт? <a href="/login">Войдите</a></p>
+  <p class="mt-6 text-center text-sm text-slate-500">Уже есть аккаунт? <a href="/login" class="text-blue-400 hover:text-blue-300">Войдите</a></p>
 </div>
 {{template "foot" .}}

@@ -1,0 +1,47 @@
+{{template "head" .}}
+<div class="mb-8">
+  <a href="/agent/admin/tags" class="text-sm text-blue-400 hover:text-blue-300">← Все теги</a>
+  <h1 class="mt-4 text-3xl font-bold">{{if .isEdit}}Редактирование тега{{else}}Новый тег{{end}}</h1>
+  <p class="mt-2 text-sm text-slate-400">Выберите атрибуты и задайте значения. Между атрибутами действует условие «И».</p>
+</div>
+{{template "error" .error}}
+<form method="post" action="{{if .isEdit}}/agent/admin/tags/{{.tagID}}{{else}}/agent/admin/tags{{end}}" class="space-y-6 rounded-2xl border border-slate-800 bg-slate-900 p-6 sm:p-8">
+  <label class="block text-sm font-medium">Название тега
+    <input type="text" name="name" value="{{.name}}" required maxlength="200" class="{{template "input-class" .}}" placeholder="Например, test">
+  </label>
+  <fieldset>
+    <legend class="text-sm font-semibold">Атрибуты</legend>
+    <div class="mt-4 space-y-4">
+      <div class="rounded-xl border border-slate-800 p-5">
+        <label class="flex cursor-pointer items-center gap-3 text-sm font-medium">
+          <input type="checkbox" name="include_title" {{if .attributes.title}}checked{{end}} class="size-4 rounded border-slate-600 bg-slate-950 text-blue-600 focus:ring-blue-500">
+          title — точное совпадение названия
+        </label>
+        <input type="text" name="title_value" value="{{.attributes.title}}" class="{{template "input-class" .}}" placeholder="Название задачи">
+      </div>
+      <div class="rounded-xl border border-slate-800 p-5">
+        <label class="flex cursor-pointer items-center gap-3 text-sm font-medium">
+          <input type="checkbox" name="include_description" {{if .attributes.description}}checked{{end}} class="size-4 rounded border-slate-600 bg-slate-950 text-blue-600 focus:ring-blue-500">
+          description — точное совпадение описания
+        </label>
+        <textarea name="description_value" rows="3" class="{{template "input-class" .}}" placeholder="Например, test">{{.attributes.description}}</textarea>
+      </div>
+      <div class="rounded-xl border border-slate-800 p-5">
+        <label class="flex cursor-pointer items-center gap-3 text-sm font-medium">
+          <input type="checkbox" name="include_priority" {{if .attributes.priority}}checked{{end}} class="size-4 rounded border-slate-600 bg-slate-950 text-blue-600 focus:ring-blue-500">
+          priority — приоритет задачи
+        </label>
+        <select name="priority_value" class="{{template "input-class" .}}">
+          <option value="low" {{if eq .attributes.priority "low"}}selected{{end}}>low</option>
+          <option value="medium" {{if eq .attributes.priority "medium"}}selected{{end}}>medium</option>
+          <option value="high" {{if eq .attributes.priority "high"}}selected{{end}}>high</option>
+        </select>
+      </div>
+    </div>
+  </fieldset>
+  <div class="flex gap-3">
+    <button type="submit" class="{{template "submit-class" .}}">{{if .isEdit}}Сохранить{{else}}Создать тег{{end}}</button>
+    <a href="/agent/admin/tags" class="rounded-lg border border-slate-700 px-5 py-2.5 text-sm font-semibold text-slate-300 hover:bg-slate-800">Отмена</a>
+  </div>
+</form>
+{{template "foot" .}}

@@ -1,30 +1,57 @@
 {{template "head" .}}
-<div class="card">
-  <h1>Мои задачи</h1>
-
-  <form method="post" action="/tasks" class="add-form">
-    <input type="text" name="title" placeholder="Что нужно сделать?" minlength="3" required autofocus>
-    <button type="submit" class="btn">Добавить</button>
+<div class="mb-7">
+  <h1 class="text-3xl font-bold tracking-tight">Мои задачи</h1>
+  <p class="mt-2 text-sm text-slate-400">Создайте задачу — свободный агент возьмёт её в работу через свою очередь.</p>
+</div>
+<div class="mb-8 rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-xl shadow-black/10 sm:p-8">
+  <h2 class="mb-6 text-lg font-semibold">Новая задача</h2>
+  <form method="post" action="/tasks" enctype="multipart/form-data">
+    <label class="mb-5 block text-sm font-medium">Название
+      <input type="text" name="title" placeholder="Что нужно сделать?" minlength="3" maxlength="300" required autofocus class="{{template "input-class" .}}">
+    </label>
+    <label class="mb-5 block text-sm font-medium">Описание
+      <textarea name="description" rows="4" maxlength="5000" placeholder="Добавьте детали, критерии результата или ссылки" class="{{template "input-class" .}} resize-y"></textarea>
+    </label>
+    <div class="mb-6 grid gap-5 sm:grid-cols-2">
+      <label class="block text-sm font-medium">Приоритет
+        <select name="priority" required class="{{template "input-class" .}}">
+          <option value="low">Низкий</option>
+          <option value="medium" selected>Средний</option>
+          <option value="high">Высокий</option>
+        </select>
+      </label>
+      <label class="block text-sm font-medium">Изображение <span class="font-normal text-slate-500">(до 5 МБ)</span>
+        <input type="file" name="image" accept="image/jpeg,image/png,image/gif" class="mt-2 block w-full cursor-pointer rounded-lg border border-slate-700 bg-slate-950 text-xs text-slate-400 file:mr-4 file:border-0 file:bg-slate-800 file:px-4 file:py-3 file:font-semibold file:text-slate-200 hover:file:bg-slate-700">
+      </label>
+    </div>
+    <button type="submit" class="{{template "submit-class" .}}">Создать задачу</button>
   </form>
-
-  {{if .error}}<p class="alert">{{.error}}</p>{{end}}
-
-  {{if .tasks}}
-  <ul class="task-list">
-    {{range .tasks}}
-    <li class="{{if .Done}}done{{end}}">
-      <form method="post" action="/tasks/{{.ID}}/toggle" class="inline">
-        <button type="submit" class="toggle" title="Переключить">{{if .Done}}✓{{else}}○{{end}}</button>
-      </form>
-      <span class="title">{{.Title}}</span>
-      <form method="post" action="/tasks/{{.ID}}/delete" class="inline">
-        <button type="submit" class="delete" title="Удалить">×</button>
-      </form>
-    </li>
-    {{end}}
-  </ul>
+</div>
+{{template "error" .error}}
+<div class="grid gap-5 md:grid-cols-2">
+  {{range .tasks}}
+  <article class="overflow-hidden rounded-2xl border border-slate-800 border-l-2 bg-slate-900 {{if eq .Priority "high"}}border-l-red-500{{else if eq .Priority "medium"}}border-l-amber-400{{else}}border-l-emerald-500{{end}} {{if .Done}}opacity-60{{end}}">
+    {{if .ImageUrl}}<img class="h-52 w-full object-cover" src="{{.ImageUrl}}" alt="Изображение к задаче {{.Title}}">{{end}}
+    <div class="flex min-h-56 flex-col p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide {{if eq .Priority "high"}}bg-red-500/10 text-red-300{{else if eq .Priority "medium"}}bg-amber-500/10 text-amber-300{{else}}bg-emerald-500/10 text-emerald-300{{end}}">{{.Priority}}</span>
+        <span class="rounded-full px-2.5 py-1 text-[11px] font-semibold {{if .Done}}bg-emerald-500/10 text-emerald-300{{else if .AssignedAgentID}}bg-blue-500/10 text-blue-300{{else}}bg-slate-700/60 text-slate-400{{end}}">{{if .Done}}Выполнена{{else if .AssignedAgentID}}В работе{{else}}Ожидает агента{{end}}</span>
+      </div>
+      <h2 class="mt-4 text-lg font-semibold break-words {{if .Done}}line-through{{end}}">{{.Title}}</h2>
+      {{if .Description}}<p class="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-400">{{.Description}}</p>{{end}}
+      <div class="mt-auto flex items-center justify-between border-t border-slate-800 pt-4 text-xs">
+        <span class="text-slate-500">#{{.ID}}</span>
+        <form method="post" action="/tasks/{{.ID}}/delete" onsubmit="return confirm('Удалить задачу?')">
+          <button type="submit" class="cursor-pointer text-slate-500 hover:text-red-400">Удалить</button>
+        </form>
+      </div>
+    </div>
+  </article>
   {{else}}
-  <p class="muted empty">Пока пусто. Добавьте первую задачу ↑</p>
+  <div class="rounded-2xl border border-dashed border-slate-700 p-10 text-center md:col-span-2">
+    <h2 class="font-semibold">Пока нет задач</h2>
+    <p class="mt-2 text-sm text-slate-500">Заполните форму выше, чтобы создать первую задачу.</p>
+  </div>
   {{end}}
 </div>
 {{template "foot" .}}

@@ -1,16 +1,17 @@
 {{template "head" .}}
-<div class="card auth-card">
-  <h1>Вход</h1>
-  {{if .error}}<p class="alert">{{.error}}</p>{{end}}
+<div class="mx-auto max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-7 shadow-xl shadow-black/10 sm:p-8">
+  <h1 class="text-2xl font-bold">Вход</h1>
+  <p class="mt-2 text-sm text-slate-400">Войдите, чтобы создавать задачи для агентов.</p>
+  <div class="mt-5">{{template "error" .error}}</div>
   <form method="post" action="/login">
-    <label>Email
-      <input type="email" name="email" value="{{.email}}" required autofocus>
+    <label class="mb-4 block text-sm font-medium">Email
+      <input type="email" name="email" value="{{.email}}" required autofocus class="{{template "input-class" .}}">
     </label>
-    <label>Пароль
-      <input type="password" name="password" required>
+    <label class="mb-6 block text-sm font-medium">Пароль
+      <input type="password" name="password" required class="{{template "input-class" .}}">
     </label>
-    <button type="submit" class="btn">Войти</button>
+    <button type="submit" class="{{template "submit-class" .}} w-full">Войти</button>
   </form>
-  <p class="muted">Нет аккаунта? <a href="/register">Зарегистрируйтесь</a></p>
+  <p class="mt-6 text-center text-sm text-slate-500">Нет аккаунта? <a href="/register" class="text-blue-400 hover:text-blue-300">Зарегистрируйтесь</a></p>
 </div>
 {{template "foot" .}}

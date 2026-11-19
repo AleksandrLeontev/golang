@@ -24,8 +24,15 @@ func CheckPassword(hash, password string) bool {
 	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil
 }
 
+const (
+	PrincipalUser  = "user"
+	PrincipalAgent = "agent"
+)
+
 type Claims struct {
-	UserID int64 `json:"uid"`
+	UserID    int64  `json:"uid,omitempty"`
+	AgentID   int64  `json:"aid,omitempty"`
+	Principal string `json:"principal"`
 	jwt.RegisteredClaims
 }
 
@@ -56,13 +63,18 @@ func (service *Service) AccessTTLSeconds() int {
 // --- Access token: JWT, проверяется локально, без БД ---
 
 func (service *Service) IssueAccess(userID int64) (string, error) {
-	claims := Claims{
-		UserID: userID,
-		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(service.accessTTL)),
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
-			Issuer:    "golang",
-		},
+	return service.issueAccess(Claims{UserID: userID, Principal: PrincipalUser})
+}
+
+func (service *Service) IssueAgentAccess(agentID int64) (string, error) {
+	return service.issueAccess(Claims{AgentID: agentID, Principal: PrincipalAgent})
+}
+
+func (service *Service) issueAccess(claims Claims) (string, error) {
+	claims.RegisteredClaims = jwt.RegisteredClaims{
+		ExpiresAt: jwt.NewNumericDate(time.Now().Add(service.accessTTL)),
+		IssuedAt:  jwt.NewNumericDate(time.Now()),
+		Issuer:    "golang",
 	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(service.secret)
 }
@@ -94,6 +106,19 @@ func (service *Service) IssueRefresh(context context.Context, userID int64) (str
 	err = service.queries.CreateRefreshToken(context, dbgen.CreateRefreshTokenParams{
 		Token:     token,
 		UserID:    userID,
+		ExpiresAt: time.Now().Add(service.refreshTTL),
+	})
+	return token, err
+}
+
+func (service *Service) IssueAgentRefresh(context context.Context, agentID int64) (string, error) {
+	token, err := randomToken()
+	if err != nil {
+		return "", err
+	}
+	err = service.queries.CreateAgentRefreshToken(context, dbgen.CreateAgentRefreshTokenParams{
+		Token:     token,
+		AgentID:   agentID,
 		ExpiresAt: time.Now().Add(service.refreshTTL),
 	})
 	return token, err
@@ -136,8 +161,47 @@ func (service *Service) Rotate(context context.Context, oldToken string) (userID
 	return userID, newToken, nil
 }
 
+func (service *Service) RotateAgent(context context.Context, oldToken string) (agentID int64, newToken string, err error) {
+	transaction, err := service.pool.Begin(context)
+	if err != nil {
+		return 0, "", err
+	}
+	defer transaction.Rollback(context)
+
+	queries := service.queries.WithTx(transaction)
+
+	agentID, err = queries.ConsumeAgentRefreshToken(context, oldToken)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, "", ErrInvalidRefresh
+	}
+	if err != nil {
+		return 0, "", err
+	}
+
+	newToken, err = randomToken()
+	if err != nil {
+		return 0, "", err
+	}
+	if err := queries.CreateAgentRefreshToken(context, dbgen.CreateAgentRefreshTokenParams{
+		Token:     newToken,
+		AgentID:   agentID,
+		ExpiresAt: time.Now().Add(service.refreshTTL),
+	}); err != nil {
+		return 0, "", err
+	}
+
+	if err := transaction.Commit(context); err != nil {
+		return 0, "", err
+	}
+	return agentID, newToken, nil
+}
+
 func (service *Service) Revoke(context context.Context, token string) error {
 	return service.queries.RevokeRefreshToken(context, token)
+}
+
+func (service *Service) RevokeAgent(context context.Context, token string) error {
+	return service.queries.RevokeAgentRefreshToken(context, token)
 }
 
 func randomToken() (string, error) {

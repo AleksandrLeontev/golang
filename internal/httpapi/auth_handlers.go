@@ -158,7 +158,7 @@ func (server *Server) loginSubmit(context *gin.Context) {
 
 func (server *Server) logoutSubmit(context *gin.Context) {
 	session := sessions.Default(context)
-	session.Clear()
+	session.Delete("user_id")
 	_ = session.Save()
 	context.Redirect(http.StatusSeeOther, "/")
 }

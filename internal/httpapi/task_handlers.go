@@ -11,11 +11,11 @@ import (
 	"golang/internal/task"
 )
 
-// ---------- REST API ----------
-
 type taskInput struct {
-	Title string `json:"title" binding:"required,min=3"`
-	Done  bool   `json:"done"`
+	Title       string  `json:"title" form:"title" binding:"required,min=3"`
+	Description string  `json:"description" form:"description"`
+	Priority    string  `json:"priority" form:"priority"`
+	ImageURL    *string `json:"image_url" form:"image_url"`
 }
 
 func (server *Server) apiListTasks(context *gin.Context) {
@@ -41,13 +41,37 @@ func (server *Server) apiGetTask(context *gin.Context) {
 }
 
 func (server *Server) apiCreateTask(context *gin.Context) {
-	var input taskInput
-	if err := context.ShouldBindJSON(&input); err != nil {
+	limitTaskImageUpload(context)
+	input := taskInput{Priority: "medium"}
+	if err := context.ShouldBind(&input); err != nil {
 		context.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	createdTask, err := server.tasks.Create(context.Request.Context(), currentUserID(context), input.Title)
+	if !task.ValidPriority(input.Priority) {
+		context.JSON(http.StatusUnprocessableEntity, gin.H{"error": "priority must be low, medium or high"})
+		return
+	}
+
+	uploadedImage, err := server.saveTaskImage(context)
 	if err != nil {
+		respondImageError(context, err)
+		return
+	}
+	imageURL := input.ImageURL
+	if uploadedImage != nil {
+		imageURL = uploadedImage
+	}
+
+	createdTask, err := server.tasks.Create(
+		context.Request.Context(),
+		currentUserID(context),
+		strings.TrimSpace(input.Title),
+		strings.TrimSpace(input.Description),
+		imageURL,
+		input.Priority,
+	)
+	if err != nil {
+		server.removeTaskImage(uploadedImage)
 		context.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create task"})
 		return
 	}
@@ -59,19 +83,60 @@ func (server *Server) apiUpdateTask(context *gin.Context) {
 	if !ok {
 		return
 	}
-	var input taskInput
-	if err := context.ShouldBindJSON(&input); err != nil {
-		context.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	updatedTask, err := server.tasks.Update(context.Request.Context(), currentUserID(context), id, input.Title, input.Done)
+	requestContext := context.Request.Context()
+	userID := currentUserID(context)
+	existingTask, err := server.tasks.Get(requestContext, userID, id)
 	if errors.Is(err, task.ErrNotFound) {
 		context.JSON(http.StatusNotFound, gin.H{"error": "task not found"})
 		return
 	}
 	if err != nil {
+		context.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get task"})
+		return
+	}
+
+	limitTaskImageUpload(context)
+	input := taskInput{
+		Title:       existingTask.Title,
+		Description: existingTask.Description,
+		Priority:    string(existingTask.Priority),
+		ImageURL:    existingTask.ImageUrl,
+	}
+	if err := context.ShouldBind(&input); err != nil {
+		context.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if !task.ValidPriority(input.Priority) {
+		context.JSON(http.StatusUnprocessableEntity, gin.H{"error": "priority must be low, medium or high"})
+		return
+	}
+
+	uploadedImage, err := server.saveTaskImage(context)
+	if err != nil {
+		respondImageError(context, err)
+		return
+	}
+	imageURL := input.ImageURL
+	if uploadedImage != nil {
+		imageURL = uploadedImage
+	}
+
+	updatedTask, err := server.tasks.Update(
+		requestContext,
+		userID,
+		id,
+		strings.TrimSpace(input.Title),
+		strings.TrimSpace(input.Description),
+		imageURL,
+		input.Priority,
+	)
+	if err != nil {
+		server.removeTaskImage(uploadedImage)
 		context.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update task"})
 		return
+	}
+	if uploadedImage != nil {
+		server.removeTaskImage(existingTask.ImageUrl)
 	}
 	context.JSON(http.StatusOK, updatedTask)
 }
@@ -81,21 +146,26 @@ func (server *Server) apiDeleteTask(context *gin.Context) {
 	if !ok {
 		return
 	}
-	err := server.tasks.Delete(context.Request.Context(), currentUserID(context), id)
-	if errors.Is(err, task.ErrNotFound) {
+	requestContext := context.Request.Context()
+	userID := currentUserID(context)
+	existingTask, err := server.tasks.Get(requestContext, userID, id)
+	if err != nil {
 		context.JSON(http.StatusNotFound, gin.H{"error": "task not found"})
 		return
 	}
-	if err != nil {
+	if err := server.tasks.Delete(requestContext, userID, id); err != nil {
 		context.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete task"})
 		return
 	}
+	server.removeTaskImage(existingTask.ImageUrl)
 	context.Status(http.StatusNoContent)
 }
 
-// ---------- HTML-страницы ----------
-
 func (server *Server) tasksPage(context *gin.Context) {
+	server.renderTasksPage(context, http.StatusOK, "")
+}
+
+func (server *Server) renderTasksPage(context *gin.Context, status int, errorMessage string) {
 	requestContext := context.Request.Context()
 	userID := currentUserID(context)
 
@@ -104,33 +174,46 @@ func (server *Server) tasksPage(context *gin.Context) {
 		context.HTML(http.StatusInternalServerError, "tasks.html", gin.H{"title": "Задачи", "error": "Не удалось загрузить задачи"})
 		return
 	}
-	user, _ := server.users.ByID(requestContext, userID)
+	currentUser, _ := server.users.ByID(requestContext, userID)
 
-	context.HTML(http.StatusOK, "tasks.html", gin.H{
+	context.HTML(status, "tasks.html", gin.H{
 		"title": "Задачи",
 		"tasks": tasks,
-		"user":  user,
+		"user":  currentUser,
+		"error": errorMessage,
+		"wide":  true,
 	})
 }
 
 func (server *Server) taskCreateForm(context *gin.Context) {
+	limitTaskImageUpload(context)
 	title := strings.TrimSpace(context.PostForm("title"))
-	if len(title) >= 3 {
-		_, _ = server.tasks.Create(context.Request.Context(), currentUserID(context), title)
+	description := strings.TrimSpace(context.PostForm("description"))
+	priority := context.PostForm("priority")
+	if priority == "" {
+		priority = "medium"
 	}
-	context.Redirect(http.StatusSeeOther, "/tasks")
-}
-
-func (server *Server) taskToggleForm(context *gin.Context) {
-	id, ok := parseID(context)
-	if !ok {
+	if len(title) < 3 || !task.ValidPriority(priority) {
+		server.renderTasksPage(context, http.StatusUnprocessableEntity, "Введите название от 3 символов и корректный приоритет")
 		return
 	}
-	requestContext := context.Request.Context()
-	userID := currentUserID(context)
 
-	if existingTask, err := server.tasks.Get(requestContext, userID, id); err == nil {
-		_, _ = server.tasks.Update(requestContext, userID, id, existingTask.Title, !existingTask.Done)
+	imageURL, err := server.saveTaskImage(context)
+	if err != nil {
+		server.renderTasksPage(context, imageErrorStatus(err), imageErrorMessage(err))
+		return
+	}
+	if _, err := server.tasks.Create(
+		context.Request.Context(),
+		currentUserID(context),
+		title,
+		description,
+		imageURL,
+		priority,
+	); err != nil {
+		server.removeTaskImage(imageURL)
+		server.renderTasksPage(context, http.StatusInternalServerError, "Не удалось создать задачу")
+		return
 	}
 	context.Redirect(http.StatusSeeOther, "/tasks")
 }
@@ -140,21 +223,50 @@ func (server *Server) taskDeleteForm(context *gin.Context) {
 	if !ok {
 		return
 	}
-	_ = server.tasks.Delete(context.Request.Context(), currentUserID(context), id)
+	requestContext := context.Request.Context()
+	userID := currentUserID(context)
+	existingTask, err := server.tasks.Get(requestContext, userID, id)
+	if err == nil {
+		if err := server.tasks.Delete(requestContext, userID, id); err == nil {
+			server.removeTaskImage(existingTask.ImageUrl)
+		}
+	}
 	context.Redirect(http.StatusSeeOther, "/tasks")
 }
 
-// ---------- helpers ----------
+func respondImageError(context *gin.Context, err error) {
+	context.JSON(imageErrorStatus(err), gin.H{"error": imageErrorMessage(err)})
+}
+
+func imageErrorStatus(err error) int {
+	if errors.Is(err, ErrImageTooLarge) {
+		return http.StatusRequestEntityTooLarge
+	}
+	return http.StatusUnprocessableEntity
+}
+
+func imageErrorMessage(err error) string {
+	if errors.Is(err, ErrImageTooLarge) {
+		return "Изображение должно быть не больше 5 МБ"
+	}
+	return "Допускаются только корректные JPEG, PNG и GIF"
+}
 
 func parseID(context *gin.Context) (int64, bool) {
 	id, err := strconv.ParseInt(context.Param("id"), 10, 64)
-	if err != nil {
-		if context.ContentType() == "application/json" || strings.HasPrefix(context.FullPath(), "/api/") {
+	if err != nil || id <= 0 {
+		if context.ContentType() == "application/json" || strings.Contains(context.FullPath(), "/api") {
 			context.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		} else if strings.HasPrefix(context.FullPath(), "/agent/") {
+			context.Redirect(http.StatusSeeOther, "/agent/tasks")
 		} else {
 			context.Redirect(http.StatusSeeOther, "/tasks")
 		}
 		return 0, false
 	}
 	return id, true
+}
+
+func limitTaskImageUpload(context *gin.Context) {
+	context.Request.Body = http.MaxBytesReader(context.Writer, context.Request.Body, maxImageSize+(1<<20))
 }

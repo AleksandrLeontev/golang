@@ -1,0 +1,43 @@
+{{template "head" .}}
+<div class="mb-8">
+  <a href="/agent/admin/queues" class="text-sm text-blue-400 hover:text-blue-300">← Все очереди</a>
+  <h1 class="mt-4 text-3xl font-bold">{{if .isEdit}}Редактирование очереди{{else}}Новая очередь{{end}}</h1>
+</div>
+{{template "error" .error}}
+<form method="post" action="{{if .isEdit}}/agent/admin/queues/{{.queueID}}{{else}}/agent/admin/queues{{end}}" class="space-y-6 rounded-2xl border border-slate-800 bg-slate-900 p-6 sm:p-8">
+  <label class="block text-sm font-medium">Название
+    <input type="text" name="name" value="{{.name}}" required maxlength="200" class="{{template "input-class" .}}" placeholder="Например, срочные задачи">
+  </label>
+  <div class="grid gap-6 md:grid-cols-2">
+    <fieldset class="rounded-xl border border-slate-800 p-5">
+      <legend class="px-2 text-sm font-semibold">Теги очереди</legend>
+      <p class="mb-4 text-xs text-slate-500">Задача попадёт в очередь при совпадении хотя бы одного тега.</p>
+      <div class="space-y-3">
+        {{range .tags}}
+        <label class="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-sm hover:bg-slate-800/60">
+          <input type="checkbox" name="tag_ids" value="{{.Tag.ID}}" {{if index $.selectedTags .Tag.ID}}checked{{end}} class="size-4 rounded border-slate-600 bg-slate-950 text-blue-600 focus:ring-blue-500">
+          <span>{{.Tag.Name}}</span>
+        </label>
+        {{else}}<p class="text-sm text-slate-500">Сначала создайте теги.</p>{{end}}
+      </div>
+    </fieldset>
+    <fieldset class="rounded-xl border border-slate-800 p-5">
+      <legend class="px-2 text-sm font-semibold">Назначенные агенты</legend>
+      <p class="mb-4 text-xs text-slate-500">Только эти агенты смогут получать задачи очереди.</p>
+      <div class="space-y-3">
+        {{range .agents}}
+        <label class="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-sm hover:bg-slate-800/60">
+          <input type="checkbox" name="agent_ids" value="{{.ID}}" {{if index $.selectedAgents .ID}}checked{{end}} class="size-4 rounded border-slate-600 bg-slate-950 text-blue-600 focus:ring-blue-500">
+          <span>{{.Email}}</span>
+          <span class="ml-auto text-xs text-slate-500">{{.Role}}</span>
+        </label>
+        {{else}}<p class="text-sm text-slate-500">Сначала создайте агента.</p>{{end}}
+      </div>
+    </fieldset>
+  </div>
+  <div class="flex gap-3">
+    <button type="submit" class="{{template "submit-class" .}}">{{if .isEdit}}Сохранить{{else}}Создать очередь{{end}}</button>
+    <a href="/agent/admin/queues" class="rounded-lg border border-slate-700 px-5 py-2.5 text-sm font-semibold text-slate-300 hover:bg-slate-800">Отмена</a>
+  </div>
+</form>
+{{template "foot" .}}

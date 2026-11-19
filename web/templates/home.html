@@ -1,14 +1,21 @@
 {{template "head" .}}
-<section class="hero">
-  <h1>Простой менеджер задач</h1>
-  <p class="muted">Демо на Gin + PostgreSQL: REST API на JWT и веб-интерфейс на сессиях.</p>
-  {{if .user}}
-    <a class="btn" href="/tasks">Перейти к задачам</a>
-  {{else}}
-    <div class="actions">
-      <a class="btn" href="/register">Создать аккаунт</a>
-      <a class="btn btn-secondary" href="/login">Войти</a>
+<section class="mx-auto max-w-3xl py-16 text-center sm:py-24">
+  <p class="mb-4 text-xs font-bold uppercase tracking-[0.2em] text-blue-400">Gin + PostgreSQL + Tailwind</p>
+  <h1 class="text-4xl font-bold tracking-tight sm:text-6xl">Задачи пользователей.<br><span class="text-blue-400">Работа агентов.</span></h1>
+  <p class="mx-auto mt-6 max-w-2xl text-base leading-7 text-slate-400">Автоматические теги распределяют задачи по очередям, а агенты получают следующую доступную задачу одной кнопкой.</p>
+  {{if .agent}}
+    <div class="mt-8 flex flex-wrap justify-center gap-3">
+      <a class="{{template "submit-class" .}}" href="/agent/tasks">Открыть кабинет агента</a>
+      {{if eq .agent.Role "admin"}}<a class="rounded-lg border border-slate-700 px-5 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-800" href="/agent/admin/queues">Управление Queue System</a>{{end}}
     </div>
+  {{else if .user}}
+    <a class="mt-8 inline-flex {{template "submit-class" .}}" href="/tasks">Перейти к задачам</a>
+  {{else}}
+    <div class="mt-8 flex flex-wrap justify-center gap-3">
+      <a class="{{template "submit-class" .}}" href="/register">Создать аккаунт</a>
+      <a class="rounded-lg border border-slate-700 px-5 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-800" href="/login">Войти</a>
+    </div>
+    <a class="mt-7 inline-block text-sm text-blue-400 hover:text-blue-300" href="/agent/login">Вход для агентов →</a>
   {{end}}
 </section>
 {{template "foot" .}}

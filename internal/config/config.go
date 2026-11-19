@@ -18,10 +18,11 @@ var loadEnvOnce = sync.OnceFunc(func() {
 })
 
 type Config struct {
-	Port          string
-	DatabaseURL   string
-	JWTSecret     string
-	SessionSecret string
+	Port            string
+	DatabaseURL     string
+	JWTSecret       string
+	SessionSecret   string
+	UploadDirectory string
 	// GinMode — режим gin: debug, release или test. Задаётся через GIN_MODE.
 	// Gin читает эту переменную при инициализации пакета — до main() и до
 	// загрузки .env, поэтому httpapi.NewServer выставляет режим явно.
@@ -48,12 +49,13 @@ func Load() *Config {
 	loadEnvOnce()
 	databaseConfig := LoadDB()
 	return &Config{
-		Port:          env("PORT", "8080"),
-		DatabaseURL:   env("DATABASE_URL", databaseConfig.URL(databaseConfig.Name)),
-		JWTSecret:     env("JWT_SECRET", "dev-jwt-secret-change-me"),
-		SessionSecret: env("SESSION_SECRET", "dev-session-secret-change-me"),
-		GinMode:       env("GIN_MODE", "debug"),
-		LogLevel:      env("LOG_LEVEL", ""),
+		Port:            env("PORT", "8080"),
+		DatabaseURL:     env("DATABASE_URL", databaseConfig.URL(databaseConfig.Name)),
+		JWTSecret:       env("JWT_SECRET", "dev-jwt-secret-change-me"),
+		SessionSecret:   env("SESSION_SECRET", "dev-session-secret-change-me"),
+		UploadDirectory: env("UPLOAD_DIR", "var/uploads/tasks"),
+		GinMode:         env("GIN_MODE", "debug"),
+		LogLevel:        env("LOG_LEVEL", ""),
 	}
 }
 

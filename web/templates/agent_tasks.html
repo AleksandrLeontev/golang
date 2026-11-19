@@ -1,0 +1,42 @@
+{{template "head" .}}
+<div class="mb-7 flex flex-wrap items-center justify-between gap-6 rounded-2xl border border-slate-800 bg-slate-900 p-6 sm:p-8">
+  <div>
+    <p class="mb-2 text-xs font-bold uppercase tracking-widest text-blue-400">Кабинет агента</p>
+    <h1 class="text-3xl font-bold tracking-tight">Общий список задач</h1>
+    <p class="mt-2 text-sm text-slate-400">Вы видите все задачи. Получить следующую можно только из своих очередей.</p>
+  </div>
+  <form method="post" action="/agent/tasks/get">
+    <button type="submit" class="{{template "submit-class" .}} px-7 py-3 text-base">Get task</button>
+  </form>
+</div>
+{{template "notice" .notice}}
+{{template "error" .error}}
+<div class="grid gap-5 md:grid-cols-2">
+  {{range .tasks}}
+  <article class="overflow-hidden rounded-2xl border border-slate-800 border-l-2 bg-slate-900 {{if eq .Priority "high"}}border-l-red-500{{else if eq .Priority "medium"}}border-l-amber-400{{else}}border-l-emerald-500{{end}} {{if .Done}}opacity-60{{end}}">
+    {{if .ImageUrl}}<img class="h-52 w-full object-cover" src="{{.ImageUrl}}" alt="Изображение к задаче {{.Title}}">{{end}}
+    <div class="flex min-h-56 flex-col p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide {{if eq .Priority "high"}}bg-red-500/10 text-red-300{{else if eq .Priority "medium"}}bg-amber-500/10 text-amber-300{{else}}bg-emerald-500/10 text-emerald-300{{end}}">{{.Priority}}</span>
+        <span class="rounded-full px-2.5 py-1 text-[11px] font-semibold {{if .Done}}bg-emerald-500/10 text-emerald-300{{else if .AssignedAgentID}}bg-blue-500/10 text-blue-300{{else}}bg-slate-700/60 text-slate-400{{end}}">{{.Status}}</span>
+      </div>
+      <h2 class="mt-4 text-lg font-semibold break-words {{if .Done}}line-through{{end}}">{{.Title}}</h2>
+      {{if .Description}}<p class="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-400">{{.Description}}</p>{{end}}
+      <div class="mt-auto flex items-center justify-between border-t border-slate-800 pt-4 text-xs">
+        <span class="text-slate-500">Задача #{{.ID}}</span>
+        {{if .CanComplete}}
+        <form method="post" action="/agent/tasks/{{.ID}}/complete">
+          <button type="submit" class="{{template "submit-class" .}} px-3 py-1.5 text-xs">Завершить</button>
+        </form>
+        {{end}}
+      </div>
+    </div>
+  </article>
+  {{else}}
+  <div class="rounded-2xl border border-dashed border-slate-700 p-10 text-center md:col-span-2">
+    <h2 class="font-semibold">Задач пока нет</h2>
+    <p class="mt-2 text-sm text-slate-500">Когда пользователи создадут задачи, они появятся здесь.</p>
+  </div>
+  {{end}}
+</div>
+{{template "foot" .}}

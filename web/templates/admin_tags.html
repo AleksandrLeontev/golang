@@ -1,0 +1,34 @@
+{{template "head" .}}
+<div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+  <div>
+    <p class="mb-2 text-xs font-bold uppercase tracking-widest text-blue-400">Queue System</p>
+    <h1 class="text-3xl font-bold tracking-tight">Теги и атрибуты</h1>
+    <p class="mt-2 text-sm text-slate-400">Все атрибуты тега должны совпасть с полями задачи.</p>
+  </div>
+  <a href="/agent/admin/tags/new" class="{{template "submit-class" .}}">Создать тег</a>
+</div>
+{{template "notice" .notice}}
+<div class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
+  {{range .tags}}
+  <article class="flex flex-wrap items-center gap-4 border-b border-slate-800 p-5 last:border-b-0">
+    <div class="min-w-40 flex-1">
+      <h2 class="font-semibold">{{.Tag.Name}}</h2>
+      <p class="mt-1 text-xs text-slate-500">ID {{.Tag.ID}}</p>
+    </div>
+    <div class="flex flex-[2] flex-wrap gap-2">
+      {{range .Attributes}}
+      <span class="rounded-lg bg-slate-800 px-3 py-1.5 text-xs"><span class="text-slate-500">{{.Attribute}}:</span> <span class="font-medium text-slate-200">{{.Value}}</span></span>
+      {{end}}
+    </div>
+    <div class="flex items-center gap-4 text-sm">
+      <a href="/agent/admin/tags/{{.Tag.ID}}/edit" class="font-medium text-blue-400 hover:text-blue-300">Изменить</a>
+      <form method="post" action="/agent/admin/tags/{{.Tag.ID}}/delete" onsubmit="return confirm('Удалить тег и его связи с задачами и очередями?')">
+        <button type="submit" class="cursor-pointer text-red-400 hover:text-red-300">Удалить</button>
+      </form>
+    </div>
+  </article>
+  {{else}}
+  <p class="p-10 text-center text-slate-400">Тегов пока нет.</p>
+  {{end}}
+</div>
+{{template "foot" .}}

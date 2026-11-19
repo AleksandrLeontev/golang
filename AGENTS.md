@@ -63,7 +63,7 @@ sqlc генерирует из них типизированный код в `in
 
 - после изменения миграций или `queries/*.sql` — `make generate`;
 - сгенерированное не редактируется руками;
-- доменные пакеты (`internal/user`, `internal/task`, `internal/auth`) —
+- доменные пакеты (`internal/user`, `internal/agent`, `internal/task`, `internal/queue`, `internal/auth`) —
   тонкие обёртки над `dbgen.Queries`: они маппят ошибки драйвера
   (`pgx.ErrNoRows`, `23505`) на доменные (`ErrNotFound`, `ErrEmailTaken`);
 - `dbgen.Queries.WithTx` — для запросов внутри транзакции.
@@ -76,3 +76,14 @@ sqlc генерирует из них типизированный код в `in
   поэтому `httpapi.NewServer` вызывает `gin.SetMode` явно из конфига.
   В debug-режиме gin всегда печатает информационные warning'и и список
   роутов — это нормально; тишина наступает только в `release`/`test`.
+- `UPLOAD_DIR` задаёт директорию загруженных изображений задач (по умолчанию
+  `var/uploads/tasks`); файлы отдаются по `/uploads`, максимальный размер — 5 МБ.
+
+## Frontend: Tailwind CSS
+
+Стили пишем утилитарными классами Tailwind прямо в `web/templates`.
+Самодельный CSS добавляем только для возможностей, которых нет в Tailwind.
+Исходник — `web/static/input.css`, сборка — `make css`, watch-режим —
+`make css-watch`. Используем standalone Tailwind CLI, который скачивается в
+игнорируемую `bin/`; Node.js и `node_modules` не используются. Сгенерированный
+`web/static/style.css` коммитим, поэтому CLI нужен только для разработки стилей.

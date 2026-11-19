@@ -5,8 +5,171 @@
 package dbgen
 
 import (
+	"database/sql/driver"
+	"fmt"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type AgentRole string
+
+const (
+	AgentRoleAgent AgentRole = "agent"
+	AgentRoleAdmin AgentRole = "admin"
+)
+
+func (e *AgentRole) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AgentRole(s)
+	case string:
+		*e = AgentRole(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AgentRole: %T", src)
+	}
+	return nil
+}
+
+type NullAgentRole struct {
+	AgentRole AgentRole `json:"agent_role"`
+	Valid     bool      `json:"valid"` // Valid is true if AgentRole is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAgentRole) Scan(value interface{}) error {
+	if value == nil {
+		ns.AgentRole, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AgentRole.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAgentRole) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AgentRole), nil
+}
+
+type TagAttributeCode string
+
+const (
+	TagAttributeCodePriority    TagAttributeCode = "priority"
+	TagAttributeCodeDescription TagAttributeCode = "description"
+	TagAttributeCodeTitle       TagAttributeCode = "title"
+)
+
+func (e *TagAttributeCode) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = TagAttributeCode(s)
+	case string:
+		*e = TagAttributeCode(s)
+	default:
+		return fmt.Errorf("unsupported scan type for TagAttributeCode: %T", src)
+	}
+	return nil
+}
+
+type NullTagAttributeCode struct {
+	TagAttributeCode TagAttributeCode `json:"tag_attribute_code"`
+	Valid            bool             `json:"valid"` // Valid is true if TagAttributeCode is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullTagAttributeCode) Scan(value interface{}) error {
+	if value == nil {
+		ns.TagAttributeCode, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.TagAttributeCode.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullTagAttributeCode) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.TagAttributeCode), nil
+}
+
+type TaskPriority string
+
+const (
+	TaskPriorityLow    TaskPriority = "low"
+	TaskPriorityMedium TaskPriority = "medium"
+	TaskPriorityHigh   TaskPriority = "high"
+)
+
+func (e *TaskPriority) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = TaskPriority(s)
+	case string:
+		*e = TaskPriority(s)
+	default:
+		return fmt.Errorf("unsupported scan type for TaskPriority: %T", src)
+	}
+	return nil
+}
+
+type NullTaskPriority struct {
+	TaskPriority TaskPriority `json:"task_priority"`
+	Valid        bool         `json:"valid"` // Valid is true if TaskPriority is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullTaskPriority) Scan(value interface{}) error {
+	if value == nil {
+		ns.TaskPriority, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.TaskPriority.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullTaskPriority) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.TaskPriority), nil
+}
+
+type Agent struct {
+	ID           int64     `json:"id"`
+	Email        string    `json:"email"`
+	PasswordHash string    `json:"-"`
+	CreatedAt    time.Time `json:"created_at"`
+	Role         AgentRole `json:"role"`
+}
+
+type AgentRefreshToken struct {
+	Token     string    `json:"token"`
+	AgentID   int64     `json:"agent_id"`
+	ExpiresAt time.Time `json:"expires_at"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type Queue struct {
+	ID        int64     `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type QueueAgent struct {
+	QueueID int64 `json:"queue_id"`
+	AgentID int64 `json:"agent_id"`
+}
+
+type QueueTag struct {
+	QueueID int64 `json:"queue_id"`
+	TagID   int64 `json:"tag_id"`
+}
 
 type RefreshToken struct {
 	Token     string    `json:"token"`
@@ -15,12 +178,40 @@ type RefreshToken struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-type Task struct {
+type Tag struct {
 	ID        int64     `json:"id"`
-	UserID    int64     `json:"-"`
-	Title     string    `json:"title"`
-	Done      bool      `json:"done"`
+	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+type TagAttribute struct {
+	ID        int64            `json:"id"`
+	TagID     int64            `json:"tag_id"`
+	Attribute TagAttributeCode `json:"attribute"`
+	Value     string           `json:"value"`
+}
+
+type Task struct {
+	ID              int64              `json:"id"`
+	UserID          int64              `json:"-"`
+	Title           string             `json:"title"`
+	Done            bool               `json:"done"`
+	CreatedAt       time.Time          `json:"created_at"`
+	Description     string             `json:"description"`
+	ImageUrl        *string            `json:"image_url"`
+	Priority        TaskPriority       `json:"priority"`
+	AssignedAgentID *int64             `json:"assigned_agent_id"`
+	AssignedAt      pgtype.Timestamptz `json:"assigned_at"`
+}
+
+type TaskQueue struct {
+	TaskID  int64 `json:"task_id"`
+	QueueID int64 `json:"queue_id"`
+}
+
+type TaskTag struct {
+	TaskID int64 `json:"task_id"`
+	TagID  int64 `json:"tag_id"`
 }
 
 type User struct {

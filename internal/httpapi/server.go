@@ -11,8 +11,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	sloggin "github.com/samber/slog-gin"
 
+	"golang/internal/agent"
 	"golang/internal/auth"
 	"golang/internal/config"
+	"golang/internal/queue"
 	"golang/internal/task"
 	"golang/internal/user"
 )
@@ -21,6 +23,8 @@ import (
 type Server struct {
 	config *config.Config
 	users  *user.Store
+	agents *agent.Store
+	queues *queue.Store
 	tasks  *task.Store
 	auth   *auth.Service
 	logger *slog.Logger
@@ -35,6 +39,8 @@ func NewServer(config *config.Config, pool *pgxpool.Pool, logger *slog.Logger) *
 	server := &Server{
 		config: config,
 		users:  user.NewStore(pool),
+		agents: agent.NewStore(pool),
+		queues: queue.NewStore(pool),
 		tasks:  task.NewStore(pool),
 		auth:   auth.NewService(config.JWTSecret, pool),
 		logger: logger,
@@ -71,6 +77,7 @@ func (server *Server) setupRouter() *gin.Engine {
 
 	router.LoadHTMLGlob("web/templates/*")
 	router.Static("/static", "web/static")
+	router.Static("/uploads", server.config.UploadDirectory)
 
 	// Сессии для браузерной части: данные сессии целиком в подписанной cookie.
 	sessionStore := cookie.NewStore([]byte(server.config.SessionSecret))
@@ -89,13 +96,42 @@ func (server *Server) setupRouter() *gin.Engine {
 	router.GET("/login", server.loginPage)
 	router.POST("/login", server.loginSubmit)
 	router.POST("/logout", server.logoutSubmit)
+	router.GET("/agent/login", server.agentLoginPage)
+	router.POST("/agent/login", server.agentLoginSubmit)
+	router.POST("/agent/logout", server.agentLogoutSubmit)
 
 	pages := router.Group("/tasks", server.sessionAuth())
 	{
 		pages.GET("", server.tasksPage)
 		pages.POST("", server.taskCreateForm)
-		pages.POST("/:id/toggle", server.taskToggleForm)
 		pages.POST("/:id/delete", server.taskDeleteForm)
+	}
+
+	agentPages := router.Group("/agent/tasks", server.agentSessionAuth())
+	{
+		agentPages.GET("", server.agentTasksPage)
+		agentPages.POST("/get", server.agentGetTaskForm)
+		agentPages.POST("/:id/complete", server.agentCompleteTaskForm)
+	}
+
+	adminPages := router.Group("/agent/admin", server.agentSessionAuth(), server.adminSessionAuth())
+	{
+		adminPages.GET("", server.adminHomePage)
+		adminPages.GET("/queues", server.adminQueuesPage)
+		adminPages.GET("/queues/new", server.adminQueueNewPage)
+		adminPages.POST("/queues", server.adminQueueCreate)
+		adminPages.GET("/queues/:id/edit", server.adminQueueEditPage)
+		adminPages.POST("/queues/:id", server.adminQueueUpdate)
+		adminPages.POST("/queues/:id/delete", server.adminQueueDelete)
+		adminPages.GET("/tags", server.adminTagsPage)
+		adminPages.GET("/tags/new", server.adminTagNewPage)
+		adminPages.POST("/tags", server.adminTagCreate)
+		adminPages.GET("/tags/:id/edit", server.adminTagEditPage)
+		adminPages.POST("/tags/:id", server.adminTagUpdate)
+		adminPages.POST("/tags/:id/delete", server.adminTagDelete)
+		adminPages.GET("/agents", server.adminAgentsPage)
+		adminPages.POST("/agents", server.adminAgentCreate)
+		adminPages.POST("/agents/:id/role", server.adminAgentChangeRole)
 	}
 
 	// --- REST API (JWT) ---
@@ -115,6 +151,21 @@ func (server *Server) setupRouter() *gin.Engine {
 		api.POST("/tasks", server.apiCreateTask)
 		api.PUT("/tasks/:id", server.apiUpdateTask)
 		api.DELETE("/tasks/:id", server.apiDeleteTask)
+	}
+
+	agentAuthAPI := router.Group("/agent/auth")
+	{
+		agentAuthAPI.POST("/login", server.apiAgentLogin)
+		agentAuthAPI.POST("/refresh", server.apiAgentRefresh)
+		agentAuthAPI.POST("/logout", server.apiAgentLogout)
+	}
+
+	agentAPI := router.Group("/agent/api", server.agentJWTAuth())
+	{
+		agentAPI.GET("/me", server.apiAgentMe)
+		agentAPI.GET("/tasks", server.apiAgentListTasks)
+		agentAPI.POST("/tasks/get", server.apiAgentGetTask)
+		agentAPI.POST("/tasks/:id/complete", server.apiAgentCompleteTask)
 	}
 
 	router.GET("/health", func(context *gin.Context) {

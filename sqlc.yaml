@@ -13,12 +13,15 @@ sql:
         out: "internal/db/dbgen"
         sql_package: "pgx/v5"
         emit_json_tags: true
+        emit_pointers_for_null_types: true
         overrides:
           # TIMESTAMPTZ → time.Time, а не pgtype.Timestamptz.
           - db_type: "timestamptz"
             go_type: "time.Time"
           # Эти поля никогда не отдаём наружу в JSON.
           - column: "users.password_hash"
+            go_struct_tag: 'json:"-"'
+          - column: "agents.password_hash"
             go_struct_tag: 'json:"-"'
           - column: "tasks.user_id"
             go_struct_tag: 'json:"-"'

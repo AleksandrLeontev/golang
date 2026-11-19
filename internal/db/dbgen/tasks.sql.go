@@ -9,19 +9,37 @@ import (
 	"context"
 )
 
-const createTask = `-- name: CreateTask :one
-INSERT INTO tasks (user_id, title)
-VALUES ($1, $2)
-RETURNING id, user_id, title, done, created_at
+const claimNextTask = `-- name: ClaimNextTask :one
+WITH next_task AS (
+    SELECT tasks.id
+    FROM tasks
+    WHERE tasks.done = FALSE
+      AND tasks.assigned_agent_id IS NULL
+      AND EXISTS (
+          SELECT 1
+          FROM task_queues
+          JOIN queue_agents ON queue_agents.queue_id = task_queues.queue_id
+          WHERE task_queues.task_id = tasks.id
+            AND queue_agents.agent_id = $1
+      )
+    ORDER BY CASE tasks.priority
+        WHEN 'high' THEN 1
+        WHEN 'medium' THEN 2
+        WHEN 'low' THEN 3
+    END, tasks.created_at, tasks.id
+    FOR UPDATE SKIP LOCKED
+    LIMIT 1
+)
+UPDATE tasks
+SET assigned_agent_id = $1, assigned_at = now()
+FROM next_task
+WHERE tasks.id = next_task.id
+RETURNING tasks.id, tasks.user_id, tasks.title, tasks.done, tasks.created_at,
+          tasks.description, tasks.image_url, tasks.priority, tasks.assigned_agent_id, tasks.assigned_at
 `
 
-type CreateTaskParams struct {
-	UserID int64  `json:"-"`
-	Title  string `json:"title"`
-}
-
-func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, error) {
-	row := q.db.QueryRow(ctx, createTask, arg.UserID, arg.Title)
+func (q *Queries) ClaimNextTask(ctx context.Context, assignedAgentID *int64) (Task, error) {
+	row := q.db.QueryRow(ctx, claimNextTask, assignedAgentID)
 	var i Task
 	err := row.Scan(
 		&i.ID,
@@ -29,6 +47,81 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, e
 		&i.Title,
 		&i.Done,
 		&i.CreatedAt,
+		&i.Description,
+		&i.ImageUrl,
+		&i.Priority,
+		&i.AssignedAgentID,
+		&i.AssignedAt,
+	)
+	return i, err
+}
+
+const completeTask = `-- name: CompleteTask :one
+UPDATE tasks
+SET done = TRUE
+WHERE id = $1 AND assigned_agent_id = $2 AND done = FALSE
+RETURNING id, user_id, title, done, created_at, description, image_url, priority,
+          assigned_agent_id, assigned_at
+`
+
+type CompleteTaskParams struct {
+	ID              int64  `json:"id"`
+	AssignedAgentID *int64 `json:"assigned_agent_id"`
+}
+
+func (q *Queries) CompleteTask(ctx context.Context, arg CompleteTaskParams) (Task, error) {
+	row := q.db.QueryRow(ctx, completeTask, arg.ID, arg.AssignedAgentID)
+	var i Task
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Title,
+		&i.Done,
+		&i.CreatedAt,
+		&i.Description,
+		&i.ImageUrl,
+		&i.Priority,
+		&i.AssignedAgentID,
+		&i.AssignedAt,
+	)
+	return i, err
+}
+
+const createTask = `-- name: CreateTask :one
+INSERT INTO tasks (user_id, title, description, image_url, priority)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, user_id, title, done, created_at, description, image_url, priority,
+          assigned_agent_id, assigned_at
+`
+
+type CreateTaskParams struct {
+	UserID      int64        `json:"-"`
+	Title       string       `json:"title"`
+	Description string       `json:"description"`
+	ImageUrl    *string      `json:"image_url"`
+	Priority    TaskPriority `json:"priority"`
+}
+
+func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, error) {
+	row := q.db.QueryRow(ctx, createTask,
+		arg.UserID,
+		arg.Title,
+		arg.Description,
+		arg.ImageUrl,
+		arg.Priority,
+	)
+	var i Task
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Title,
+		&i.Done,
+		&i.CreatedAt,
+		&i.Description,
+		&i.ImageUrl,
+		&i.Priority,
+		&i.AssignedAgentID,
+		&i.AssignedAt,
 	)
 	return i, err
 }
@@ -52,7 +145,8 @@ func (q *Queries) DeleteTask(ctx context.Context, arg DeleteTaskParams) (int64, 
 }
 
 const getTask = `-- name: GetTask :one
-SELECT id, user_id, title, done, created_at
+SELECT id, user_id, title, done, created_at, description, image_url, priority,
+       assigned_agent_id, assigned_at
 FROM tasks
 WHERE id = $1 AND user_id = $2
 `
@@ -71,20 +165,64 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (Task, error) 
 		&i.Title,
 		&i.Done,
 		&i.CreatedAt,
+		&i.Description,
+		&i.ImageUrl,
+		&i.Priority,
+		&i.AssignedAgentID,
+		&i.AssignedAt,
 	)
 	return i, err
 }
 
-const listTasksByUserID = `-- name: ListTasksByUserID :many
-
-SELECT id, user_id, title, done, created_at
+const listAllTasks = `-- name: ListAllTasks :many
+SELECT id, user_id, title, done, created_at, description, image_url, priority,
+       assigned_agent_id, assigned_at
 FROM tasks
-WHERE user_id = $1
-ORDER BY id
+ORDER BY done, assigned_agent_id IS NOT NULL, created_at DESC, id DESC
 `
 
-// Все запросы скоуплены по user_id — пользователь физически не может
-// достучаться до чужих задач, даже угадав id.
+func (q *Queries) ListAllTasks(ctx context.Context) ([]Task, error) {
+	rows, err := q.db.Query(ctx, listAllTasks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Task
+	for rows.Next() {
+		var i Task
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Title,
+			&i.Done,
+			&i.CreatedAt,
+			&i.Description,
+			&i.ImageUrl,
+			&i.Priority,
+			&i.AssignedAgentID,
+			&i.AssignedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTasksByUserID = `-- name: ListTasksByUserID :many
+
+SELECT id, user_id, title, done, created_at, description, image_url, priority,
+       assigned_agent_id, assigned_at
+FROM tasks
+WHERE user_id = $1
+ORDER BY id DESC
+`
+
+// Все пользовательские запросы скоуплены по user_id — пользователь физически
+// не может достучаться до чужих задач, даже угадав id.
 func (q *Queries) ListTasksByUserID(ctx context.Context, userID int64) ([]Task, error) {
 	rows, err := q.db.Query(ctx, listTasksByUserID, userID)
 	if err != nil {
@@ -100,6 +238,11 @@ func (q *Queries) ListTasksByUserID(ctx context.Context, userID int64) ([]Task, 
 			&i.Title,
 			&i.Done,
 			&i.CreatedAt,
+			&i.Description,
+			&i.ImageUrl,
+			&i.Priority,
+			&i.AssignedAgentID,
+			&i.AssignedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -113,16 +256,19 @@ func (q *Queries) ListTasksByUserID(ctx context.Context, userID int64) ([]Task, 
 
 const updateTask = `-- name: UpdateTask :one
 UPDATE tasks
-SET title = $3, done = $4
+SET title = $3, description = $4, image_url = $5, priority = $6
 WHERE id = $1 AND user_id = $2
-RETURNING id, user_id, title, done, created_at
+RETURNING id, user_id, title, done, created_at, description, image_url, priority,
+          assigned_agent_id, assigned_at
 `
 
 type UpdateTaskParams struct {
-	ID     int64  `json:"id"`
-	UserID int64  `json:"-"`
-	Title  string `json:"title"`
-	Done   bool   `json:"done"`
+	ID          int64        `json:"id"`
+	UserID      int64        `json:"-"`
+	Title       string       `json:"title"`
+	Description string       `json:"description"`
+	ImageUrl    *string      `json:"image_url"`
+	Priority    TaskPriority `json:"priority"`
 }
 
 func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, error) {
@@ -130,7 +276,9 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, e
 		arg.ID,
 		arg.UserID,
 		arg.Title,
-		arg.Done,
+		arg.Description,
+		arg.ImageUrl,
+		arg.Priority,
 	)
 	var i Task
 	err := row.Scan(
@@ -139,6 +287,11 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, e
 		&i.Title,
 		&i.Done,
 		&i.CreatedAt,
+		&i.Description,
+		&i.ImageUrl,
+		&i.Priority,
+		&i.AssignedAgentID,
+		&i.AssignedAt,
 	)
 	return i, err
 }
