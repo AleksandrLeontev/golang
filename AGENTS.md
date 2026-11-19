@@ -42,11 +42,17 @@
 
 - корневой логгер собирается в `internal/logging` и ставится в
   `slog.SetDefault` в `cmd/server/main.go`; уровень — `LOG_LEVEL`,
-  формат: текст в debug, JSON в release/test;
+  формат: цветной текст (обработчик `lmittmann/tint`) в debug,
+  JSON в release/test; цвета отключаются при не-TTY stdout или NO_COLOR;
+  семантическая раскраска атрибутов (`error`, `request.method`,
+  `response.status`, `command_tag`) — через штатный `ReplaceAttr` tint
+  (`colorizeAttr` в `internal/logging`);
 - HTTP-запросы логирует middleware `samber/slog-gin` (см. `setupRouter`),
   panic'и — `gin.CustomRecovery` со стектрейсом в лог;
-- SQL-запросы и их длительность логирует трейсер pgx
-  (`internal/db/db.go`, адаптер `mcosta74/pgx-slog`);
+- SQL-запросы и их длительность логирует самописный трейсер pgx
+  (`internal/db/tracer.go`); в debug-режиме текст запроса подсвечивается
+  ANSI-цветами через `alecthomas/chroma` (опция `db.WithSQLSyntaxHighlight`
+  в `cmd/server/main.go`), в JSON-логах release подсветка отключена;
 - `/health` из логов исключён — его дёргает балансировщик.
 
 ## Доступ к данным: sqlc

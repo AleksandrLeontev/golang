@@ -17,7 +17,13 @@ func main() {
 	logger := logging.New(appConfig)
 	slog.SetDefault(logger)
 
-	pool, err := db.Connect(context.Background(), appConfig.DatabaseURL, logger)
+	// Подсветка SQL имеет смысл только в текстовом формате логов (debug):
+	// в JSON-логах release ANSI-коды — мусор для агрегаторов.
+	var connectOptions []db.Option
+	if appConfig.GinMode == "debug" {
+		connectOptions = append(connectOptions, db.WithSQLSyntaxHighlight())
+	}
+	pool, err := db.Connect(context.Background(), appConfig.DatabaseURL, logger, connectOptions...)
 	if err != nil {
 		logger.Error("connect to database", "error", err,
 			"hint", "run `go run ./cmd/db setup` first (аналог rails db:setup)")

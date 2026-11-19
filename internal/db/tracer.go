@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"log/slog"
+	"regexp"
 	"strings"
 	"time"
 
@@ -24,17 +25,25 @@ type queryStart struct {
 //
 // Аргументы запроса логируются только на уровне debug: среди них могут
 // быть секреты (хэши паролей, токены), которым не место в production-логах.
+//
+// highlighter раскрашивает SQL ANSI-цветами; nil — писать текст как есть
+// (см. WithSQLSyntaxHighlight).
 type slogQueryTracer struct {
-	logger *slog.Logger
+	logger      *slog.Logger
+	highlighter *sqlHighlighter
 }
 
-func newSlogQueryTracer(logger *slog.Logger) *slogQueryTracer {
-	return &slogQueryTracer{logger: logger}
+func newSlogQueryTracer(logger *slog.Logger, highlighter *sqlHighlighter) *slogQueryTracer {
+	return &slogQueryTracer{logger: logger, highlighter: highlighter}
 }
 
 func (tracer *slogQueryTracer) TraceQueryStart(queryContext context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	sql := collapseWhitespace(data.SQL)
+	if tracer.highlighter != nil {
+		sql = tracer.highlighter.highlight(sql)
+	}
 	return context.WithValue(queryContext, queryContextKey{}, queryStart{
-		sql:     collapseWhitespace(data.SQL),
+		sql:     sql,
 		args:    data.Args,
 		started: time.Now(),
 	})
@@ -59,8 +68,13 @@ func (tracer *slogQueryTracer) TraceQueryEnd(queryContext context.Context, _ *pg
 	tracer.logger.LogAttrs(queryContext, slog.LevelInfo, "SQL query", attrs...)
 }
 
-// collapseWhitespace сжимает многострочный SQL из queries/*.sql (вместе
-// с комментарием "-- name: ..." от sqlc) в одну строку для лога.
+// sqlcHeaderPattern — служебная первая строка sqlc-запроса:
+// "-- name: CreateUser :one". В логе она не нужна, а в однострочном виде
+// chroma прочитала бы всё, что после "--", как один длинный комментарий.
+var sqlcHeaderPattern = regexp.MustCompile(`^\s*--[^\n]*(\n|$)`)
+
+// collapseWhitespace сжимает многострочный SQL из queries/*.sql в одну строку
+// для лога (см. sqlcHeaderPattern про отрезание служебного комментария).
 func collapseWhitespace(sql string) string {
-	return strings.Join(strings.Fields(sql), " ")
+	return strings.Join(strings.Fields(sqlcHeaderPattern.ReplaceAllString(sql, "")), " ")
 }
