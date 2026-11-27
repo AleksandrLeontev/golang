@@ -71,3 +71,26 @@ SET done = TRUE
 WHERE id = $1 AND assigned_agent_id = $2 AND done = FALSE
 RETURNING id, user_id, title, done, created_at, description, image_url, priority,
           assigned_agent_id, assigned_at;
+
+-- name: GetTaskByID :one
+SELECT id, user_id, title, done, created_at, description, image_url, priority,
+       assigned_agent_id, assigned_at
+FROM tasks
+WHERE id = $1;
+
+-- name: UpsertTaskPDF :one
+INSERT INTO task_pdfs (task_id, pdf_url)
+VALUES ($1, $2)
+ON CONFLICT (task_id) DO UPDATE SET pdf_url = EXCLUDED.pdf_url
+RETURNING id, task_id, pdf_url, created_at;
+
+-- name: GetTaskPDF :one
+SELECT id, task_id, pdf_url, created_at
+FROM task_pdfs
+WHERE task_id = $1;
+
+-- name: ListTaskPDFsByUserID :many
+SELECT task_pdfs.task_id, task_pdfs.pdf_url
+FROM task_pdfs
+JOIN tasks ON tasks.id = task_pdfs.task_id
+WHERE tasks.user_id = $1;

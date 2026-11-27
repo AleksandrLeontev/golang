@@ -41,7 +41,8 @@
 не используем.
 
 - корневой логгер собирается в `internal/logging` и ставится в
-  `slog.SetDefault` в `cmd/server/main.go`; уровень — `LOG_LEVEL`,
+  `slog.SetDefault` в `cmd/server/main.go` и `cmd/pdf-generator/main.go`;
+  уровень — `LOG_LEVEL`,
   формат: цветной текст (обработчик `lmittmann/tint`) в debug,
   JSON в release/test; цвета отключаются при не-TTY stdout или NO_COLOR;
   семантическая раскраска атрибутов (`error`, `request.method`,
@@ -63,9 +64,16 @@ sqlc генерирует из них типизированный код в `in
 
 - после изменения миграций или `queries/*.sql` — `make generate`;
 - сгенерированное не редактируется руками;
-- доменные пакеты (`internal/user`, `internal/agent`, `internal/task`, `internal/queue`, `internal/auth`) —
-  тонкие обёртки над `dbgen.Queries`: они маппят ошибки драйвера
-  (`pgx.ErrNoRows`, `23505`) на доменные (`ErrNotFound`, `ErrEmailTaken`);
+- `Store` в доменных пакетах (`internal/user`, `internal/agent`, `internal/task`,
+  `internal/queue`, `internal/auth`) — тонкая обёртка над `dbgen.Queries`:
+  маппит ошибки драйвера (`pgx.ErrNoRows`, `23505`) на доменные
+  (`ErrNotFound`, `ErrEmailTaken`);
+- `Service` содержит сценарии приложения и бизнес-логику, координирует Store и
+  другие ресурсы, но не зависит от Gin и HTTP. Простые запросы без отдельного
+  сценария могут вызываться из обработчиков напрямую через Store;
+- обработчики в `internal/httpapi` только разбирают HTTP-ввод, вызывают сервисы
+  и формируют JSON/HTML-ответы; файловое хранилище изображений задач находится
+  в `internal/task/images.go`;
 - `dbgen.Queries.WithTx` — для запросов внутри транзакции.
 
 ## Конфигурация
@@ -78,6 +86,11 @@ sqlc генерирует из них типизированный код в `in
   роутов — это нормально; тишина наступает только в `release`/`test`.
 - `UPLOAD_DIR` задаёт директорию загруженных изображений задач (по умолчанию
   `var/uploads/tasks`); файлы отдаются по `/uploads`, максимальный размер — 5 МБ.
+- `PDF_DIR` задаёт директорию PDF задач (по умолчанию совпадает с `UPLOAD_DIR`),
+  `AMQP_URL` — строку подключения к RabbitMQ. После создания задачи основное
+  приложение публикует событие в durable exchange `tasks`; `cmd/pdf-generator`
+  получает его из очереди `task.pdf.generation`, создаёт PDF и сохраняет ссылку
+  в `task_pdfs`. Оба сервиса и RabbitMQ запускаются через `compose.yaml`.
 
 ## Frontend: Tailwind CSS
 

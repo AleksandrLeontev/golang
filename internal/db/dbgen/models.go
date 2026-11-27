@@ -204,6 +204,13 @@ type Task struct {
 	AssignedAt      pgtype.Timestamptz `json:"assigned_at"`
 }
 
+type TaskPdf struct {
+	ID        int64     `json:"id"`
+	TaskID    int64     `json:"task_id"`
+	PdfUrl    string    `json:"pdf_url"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type TaskQueue struct {
 	TaskID  int64 `json:"task_id"`
 	QueueID int64 `json:"queue_id"`

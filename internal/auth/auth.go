@@ -36,7 +36,10 @@ type Claims struct {
 	jwt.RegisteredClaims
 }
 
-var ErrInvalidRefresh = errors.New("invalid or expired refresh token")
+var (
+	ErrInvalidCredentials = errors.New("invalid credentials")
+	ErrInvalidRefresh     = errors.New("invalid or expired refresh token")
+)
 
 type Service struct {
 	secret     []byte

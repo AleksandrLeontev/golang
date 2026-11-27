@@ -1,5 +1,5 @@
 # Аналог rake-задач: make db-setup ~ rails db:setup
-.PHONY: run build generate css css-watch db-create db-migrate db-seed db-setup db-drop db-reset
+.PHONY: run run-pdf-generator build generate css css-watch db-create db-migrate db-seed db-setup db-drop db-reset
 
 TAILWINDCSS_VERSION := 4.3.5
 TAILWINDCSS := bin/tailwindcss
@@ -11,8 +11,12 @@ TAILWINDCSS_URL := https://github.com/tailwindlabs/tailwindcss/releases/download
 run:
 	go run ./cmd/server
 
+run-pdf-generator:
+	go run ./cmd/pdf-generator
+
 build:
 	go build -o bin/golang ./cmd/server
+	go build -o bin/pdf-generator ./cmd/pdf-generator
 
 # Генерация типизированных запросов из internal/db/queries (sqlc.yaml).
 # Запускать после любого изменения миграций или .sql-запросов.

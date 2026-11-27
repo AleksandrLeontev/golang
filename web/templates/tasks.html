@@ -39,11 +39,14 @@
       </div>
       <h2 class="mt-4 text-lg font-semibold break-words {{if .Done}}line-through{{end}}">{{.Title}}</h2>
       {{if .Description}}<p class="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-400">{{.Description}}</p>{{end}}
-      <div class="mt-auto flex items-center justify-between border-t border-slate-800 pt-4 text-xs">
+      <div class="mt-auto flex items-center justify-between gap-3 border-t border-slate-800 pt-4 text-xs">
         <span class="text-slate-500">#{{.ID}}</span>
-        <form method="post" action="/tasks/{{.ID}}/delete" onsubmit="return confirm('Удалить задачу?')">
-          <button type="submit" class="cursor-pointer text-slate-500 hover:text-red-400">Удалить</button>
-        </form>
+        <div class="flex items-center gap-4">
+          {{with index $.pdfURLs .ID}}<a href="{{.}}" download class="font-semibold text-blue-400 hover:text-blue-300">Скачать PDF</a>{{end}}
+          <form method="post" action="/tasks/{{.ID}}/delete" onsubmit="return confirm('Удалить задачу?')">
+            <button type="submit" class="cursor-pointer text-slate-500 hover:text-red-400">Удалить</button>
+          </form>
+        </div>
       </div>
     </div>
   </article>

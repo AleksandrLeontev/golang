@@ -8,7 +8,6 @@ import (
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
 
-	"golang/internal/auth"
 	"golang/internal/user"
 )
 
@@ -26,7 +25,7 @@ func (server *Server) apiRegister(context *gin.Context) {
 		return
 	}
 
-	registeredUser, err := server.createUser(context, input.Email, input.Password)
+	registeredUser, err := server.userService.Register(context.Request.Context(), input.Email, input.Password)
 	if errors.Is(err, user.ErrEmailTaken) {
 		context.JSON(http.StatusConflict, gin.H{"error": "email already registered"})
 		return
@@ -45,7 +44,7 @@ func (server *Server) apiLogin(context *gin.Context) {
 		return
 	}
 
-	authenticatedUser, err := server.authenticate(context, input.Email, input.Password)
+	authenticatedUser, err := server.userService.Authenticate(context.Request.Context(), input.Email, input.Password)
 	if err != nil {
 		context.JSON(http.StatusUnauthorized, gin.H{"error": "invalid email or password"})
 		return
@@ -122,7 +121,7 @@ func (server *Server) registerSubmit(context *gin.Context) {
 		return
 	}
 
-	newUser, err := server.createUser(context, email, password)
+	newUser, err := server.userService.Register(context.Request.Context(), email, password)
 	if errors.Is(err, user.ErrEmailTaken) {
 		renderError(http.StatusConflict, "Этот email уже зарегистрирован")
 		return
@@ -144,7 +143,7 @@ func (server *Server) loginSubmit(context *gin.Context) {
 	email := strings.TrimSpace(context.PostForm("email"))
 	password := context.PostForm("password")
 
-	authenticatedUser, err := server.authenticate(context, email, password)
+	authenticatedUser, err := server.userService.Authenticate(context.Request.Context(), email, password)
 	if err != nil {
 		context.HTML(http.StatusUnauthorized, "login.html", gin.H{
 			"title": "Вход", "error": "Неверный email или пароль", "email": email,
@@ -164,24 +163,6 @@ func (server *Server) logoutSubmit(context *gin.Context) {
 }
 
 // ---------- общая логика ----------
-
-func (server *Server) createUser(context *gin.Context, email, password string) (*user.User, error) {
-	hash, err := auth.HashPassword(password)
-	if err != nil {
-		return nil, err
-	}
-	return server.users.Create(context.Request.Context(), email, hash)
-}
-
-// Одинаковая ошибка на "нет пользователя" и "неверный пароль" —
-// чтобы перебором нельзя было узнать зарегистрированные email.
-func (server *Server) authenticate(context *gin.Context, email, password string) (*user.User, error) {
-	foundUser, err := server.users.ByEmail(context.Request.Context(), email)
-	if err != nil || !auth.CheckPassword(foundUser.PasswordHash, password) {
-		return nil, errors.New("invalid credentials")
-	}
-	return foundUser, nil
-}
 
 func (server *Server) signIn(context *gin.Context, userID int64) {
 	session := sessions.Default(context)

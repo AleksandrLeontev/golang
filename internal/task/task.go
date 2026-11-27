@@ -5,12 +5,14 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"golang/internal/db/dbgen"
 )
 
 type Task = dbgen.Task
+type TaskPDF = dbgen.TaskPdf
 
 var (
 	ErrNotFound = errors.New("task not found")
@@ -156,6 +158,55 @@ func (store *Store) Complete(context context.Context, agentID, id int64) (*Task,
 		return nil, err
 	}
 	return &completedTask, nil
+}
+
+func (store *Store) GetByID(context context.Context, id int64) (*Task, error) {
+	foundTask, err := store.queries.GetTaskByID(context, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &foundTask, nil
+}
+
+func (store *Store) SavePDF(context context.Context, taskID int64, pdfURL string) (*TaskPDF, error) {
+	savedPDF, err := store.queries.UpsertTaskPDF(context, dbgen.UpsertTaskPDFParams{TaskID: taskID, PdfUrl: pdfURL})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	var postgresError *pgconn.PgError
+	if errors.As(err, &postgresError) && postgresError.Code == "23503" {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &savedPDF, nil
+}
+
+func (store *Store) PDF(context context.Context, taskID int64) (*TaskPDF, error) {
+	foundPDF, err := store.queries.GetTaskPDF(context, taskID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &foundPDF, nil
+}
+
+func (store *Store) PDFURLs(context context.Context, userID int64) (map[int64]string, error) {
+	rows, err := store.queries.ListTaskPDFsByUserID(context, userID)
+	if err != nil {
+		return nil, err
+	}
+	pdfURLs := make(map[int64]string, len(rows))
+	for _, row := range rows {
+		pdfURLs[row.TaskID] = row.PdfUrl
+	}
+	return pdfURLs, nil
 }
 
 func syncRouting(context context.Context, queries *dbgen.Queries, task Task) error {

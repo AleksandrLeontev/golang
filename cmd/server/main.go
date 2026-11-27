@@ -9,6 +9,7 @@ import (
 	"golang/internal/db"
 	"golang/internal/httpapi"
 	"golang/internal/logging"
+	"golang/internal/messaging"
 )
 
 func main() {
@@ -31,7 +32,14 @@ func main() {
 	}
 	defer pool.Close()
 
-	server := httpapi.NewServer(appConfig, pool, logger)
+	publisher, err := messaging.NewTaskPublisher(appConfig.AMQPURL)
+	if err != nil {
+		logger.Error("connect to RabbitMQ", "error", err)
+		os.Exit(1)
+	}
+	defer publisher.Close()
+
+	server := httpapi.NewServer(appConfig, pool, logger, publisher)
 	logger.Info("listening", "addr", "http://localhost:"+appConfig.Port)
 	if err := server.Run(":" + appConfig.Port); err != nil {
 		logger.Error("server stopped", "error", err)

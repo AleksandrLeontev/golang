@@ -16,6 +16,24 @@ make run               # http://localhost:8080
 Управление Queue System доступно администратору `admin@example.com` / `password123`
 в разделе `/agent/admin/queues`.
 
+## Запуск в Docker
+
+```bash
+docker compose up --build
+```
+
+Compose поднимет PostgreSQL и RabbitMQ, выполнит создание базы, миграции и сиды,
+затем запустит сервер на http://localhost:8080 и отдельный `pdf-generator`.
+Настройки и секреты берутся из `.env`; без него используются значения по умолчанию
+для локального запуска. Порт приложения можно изменить переменной `APP_PORT`.
+Панель RabbitMQ доступна на http://localhost:15672 (`guest` / `guest`).
+Внутри Compose используется адрес `rabbitmq`; при необходимости его можно заменить
+переменной `COMPOSE_AMQP_URL` независимо от локального `AMQP_URL`.
+
+Данные PostgreSQL, RabbitMQ и загруженные файлы сохраняются в named volumes между
+перезапусками. Остановить контейнеры: `docker compose down`; команда
+`docker compose down -v` дополнительно удалит данные базы, очереди и загрузки.
+
 ## Задачи и очереди
 
 Пользователь создаёт задачи с описанием, изображением (JPEG/PNG/GIF до 5 МБ)
@@ -32,6 +50,21 @@ make run               # http://localhost:8080
 
 Сид создаёт очередь `default`, теги трёх приоритетов и назначает на неё демо-агента.
 
+## PDF задач
+
+После создания задачи сервер публикует её ID в RabbitMQ. Отдельное приложение
+`pdf-generator` читает событие из очереди, создаёт чёрно-белый PDF со всеми полями
+задачи и записывает `task_id` и ссылку в таблицу `task_pdfs`. Файл сохраняется как
+`task-<ID>.pdf` в общем каталоге загрузок. После обновления страницы у задачи
+появляется кнопка «Скачать PDF».
+
+Для локального запуска нужны PostgreSQL и RabbitMQ (строка подключения — `AMQP_URL`):
+
+```bash
+make run
+make run-pdf-generator
+```
+
 ## Команды БД (аналоги rails db:*)
 
 | Make            | Go команда                 | Rails-аналог   |
@@ -46,11 +79,14 @@ make run               # http://localhost:8080
 ## Структура
 
 - `cmd/server` — HTTP-сервер (точка входа)
+- `cmd/pdf-generator` — consumer RabbitMQ и генератор PDF задач
 - `cmd/db` — CLI для управления базой
 - `internal/config` — конфиг из окружения/`.env` (godotenv)
 - `internal/db` — подключение, миграции (goose), сиды
 - `internal/db/migrations` — версионные SQL-миграции
 - `internal/httpapi` — роуты и хендлеры (Gin)
+- `internal/messaging` — AMQP-топология, publisher и consumer
+- `internal/pdfgenerator` — создание PDF со встроенным Unicode-шрифтом
 - `internal/{auth,user,agent,task,queue}` — доменная логика
 - `web/` — шаблоны, исходный и собранный Tailwind CSS
 

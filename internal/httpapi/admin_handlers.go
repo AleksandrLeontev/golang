@@ -10,7 +10,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"golang/internal/agent"
-	"golang/internal/auth"
 	"golang/internal/db/dbgen"
 	"golang/internal/queue"
 )
@@ -265,12 +264,7 @@ func (server *Server) adminAgentCreate(context *gin.Context) {
 		server.renderAdminAgents(context, http.StatusUnprocessableEntity, email, "Пароль должен быть не короче 8 символов, а роль — agent или admin")
 		return
 	}
-	passwordHash, err := auth.HashPassword(password)
-	if err != nil {
-		server.renderAdminAgents(context, http.StatusInternalServerError, email, "Не удалось создать агента")
-		return
-	}
-	_, err = server.agents.Create(context.Request.Context(), email, passwordHash, dbgen.AgentRole(role))
+	_, err := server.agentService.Create(context.Request.Context(), email, password, dbgen.AgentRole(role))
 	if errors.Is(err, agent.ErrEmailTaken) {
 		server.renderAdminAgents(context, http.StatusConflict, email, "Агент с таким email уже существует")
 		return

@@ -23,6 +23,8 @@ type Config struct {
 	JWTSecret       string
 	SessionSecret   string
 	UploadDirectory string
+	PDFDirectory    string
+	AMQPURL         string
 	// GinMode — режим gin: debug, release или test. Задаётся через GIN_MODE.
 	// Gin читает эту переменную при инициализации пакета — до main() и до
 	// загрузки .env, поэтому httpapi.NewServer выставляет режим явно.
@@ -54,6 +56,8 @@ func Load() *Config {
 		JWTSecret:       env("JWT_SECRET", "dev-jwt-secret-change-me"),
 		SessionSecret:   env("SESSION_SECRET", "dev-session-secret-change-me"),
 		UploadDirectory: env("UPLOAD_DIR", "var/uploads/tasks"),
+		PDFDirectory:    env("PDF_DIR", env("UPLOAD_DIR", "var/uploads/tasks")),
+		AMQPURL:         env("AMQP_URL", "amqp://guest:guest@localhost:5672/"),
 		GinMode:         env("GIN_MODE", "debug"),
 		LogLevel:        env("LOG_LEVEL", ""),
 	}

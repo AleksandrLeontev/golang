@@ -52,26 +52,25 @@ func (server *Server) apiCreateTask(context *gin.Context) {
 		return
 	}
 
-	uploadedImage, err := server.saveTaskImage(context)
+	uploadedImage, err := readTaskImage(context)
 	if err != nil {
 		respondImageError(context, err)
 		return
 	}
-	imageURL := input.ImageURL
-	if uploadedImage != nil {
-		imageURL = uploadedImage
-	}
+	defer closeTaskImage(uploadedImage)
 
-	createdTask, err := server.tasks.Create(
-		context.Request.Context(),
-		currentUserID(context),
-		strings.TrimSpace(input.Title),
-		strings.TrimSpace(input.Description),
-		imageURL,
-		input.Priority,
-	)
+	createdTask, err := server.taskService.Create(context.Request.Context(), currentUserID(context), task.Input{
+		Title:       strings.TrimSpace(input.Title),
+		Description: strings.TrimSpace(input.Description),
+		Priority:    input.Priority,
+		ImageURL:    input.ImageURL,
+		Image:       uploadedImage,
+	})
+	if isImageError(err) {
+		respondImageError(context, err)
+		return
+	}
 	if err != nil {
-		server.removeTaskImage(uploadedImage)
 		context.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create task"})
 		return
 	}
@@ -111,32 +110,27 @@ func (server *Server) apiUpdateTask(context *gin.Context) {
 		return
 	}
 
-	uploadedImage, err := server.saveTaskImage(context)
+	uploadedImage, err := readTaskImage(context)
 	if err != nil {
 		respondImageError(context, err)
 		return
 	}
-	imageURL := input.ImageURL
-	if uploadedImage != nil {
-		imageURL = uploadedImage
-	}
+	defer closeTaskImage(uploadedImage)
 
-	updatedTask, err := server.tasks.Update(
-		requestContext,
-		userID,
-		id,
-		strings.TrimSpace(input.Title),
-		strings.TrimSpace(input.Description),
-		imageURL,
-		input.Priority,
-	)
-	if err != nil {
-		server.removeTaskImage(uploadedImage)
-		context.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update task"})
+	updatedTask, err := server.taskService.Update(requestContext, existingTask, task.Input{
+		Title:       strings.TrimSpace(input.Title),
+		Description: strings.TrimSpace(input.Description),
+		Priority:    input.Priority,
+		ImageURL:    input.ImageURL,
+		Image:       uploadedImage,
+	})
+	if isImageError(err) {
+		respondImageError(context, err)
 		return
 	}
-	if uploadedImage != nil {
-		server.removeTaskImage(existingTask.ImageUrl)
+	if err != nil {
+		context.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update task"})
+		return
 	}
 	context.JSON(http.StatusOK, updatedTask)
 }
@@ -146,18 +140,15 @@ func (server *Server) apiDeleteTask(context *gin.Context) {
 	if !ok {
 		return
 	}
-	requestContext := context.Request.Context()
-	userID := currentUserID(context)
-	existingTask, err := server.tasks.Get(requestContext, userID, id)
-	if err != nil {
+	err := server.taskService.Delete(context.Request.Context(), currentUserID(context), id)
+	if errors.Is(err, task.ErrNotFound) {
 		context.JSON(http.StatusNotFound, gin.H{"error": "task not found"})
 		return
 	}
-	if err := server.tasks.Delete(requestContext, userID, id); err != nil {
+	if err != nil {
 		context.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete task"})
 		return
 	}
-	server.removeTaskImage(existingTask.ImageUrl)
 	context.Status(http.StatusNoContent)
 }
 
@@ -174,12 +165,18 @@ func (server *Server) renderTasksPage(context *gin.Context, status int, errorMes
 		context.HTML(http.StatusInternalServerError, "tasks.html", gin.H{"title": "Задачи", "error": "Не удалось загрузить задачи"})
 		return
 	}
+	pdfURLs, err := server.tasks.PDFURLs(requestContext, userID)
+	if err != nil {
+		context.HTML(http.StatusInternalServerError, "tasks.html", gin.H{"title": "Задачи", "error": "Не удалось загрузить PDF задач"})
+		return
+	}
 	currentUser, _ := server.users.ByID(requestContext, userID)
 
 	context.HTML(status, "tasks.html", gin.H{
 		"title": "Задачи",
-		"tasks": tasks,
-		"user":  currentUser,
+		"tasks":   tasks,
+		"pdfURLs": pdfURLs,
+		"user":    currentUser,
 		"error": errorMessage,
 		"wide":  true,
 	})
@@ -198,20 +195,22 @@ func (server *Server) taskCreateForm(context *gin.Context) {
 		return
 	}
 
-	imageURL, err := server.saveTaskImage(context)
+	uploadedImage, err := readTaskImage(context)
 	if err != nil {
 		server.renderTasksPage(context, imageErrorStatus(err), imageErrorMessage(err))
 		return
 	}
-	if _, err := server.tasks.Create(
-		context.Request.Context(),
-		currentUserID(context),
-		title,
-		description,
-		imageURL,
-		priority,
-	); err != nil {
-		server.removeTaskImage(imageURL)
+	defer closeTaskImage(uploadedImage)
+	if _, err := server.taskService.Create(context.Request.Context(), currentUserID(context), task.Input{
+		Title:       title,
+		Description: description,
+		Priority:    priority,
+		Image:       uploadedImage,
+	}); err != nil {
+		if isImageError(err) {
+			server.renderTasksPage(context, imageErrorStatus(err), imageErrorMessage(err))
+			return
+		}
 		server.renderTasksPage(context, http.StatusInternalServerError, "Не удалось создать задачу")
 		return
 	}
@@ -223,14 +222,7 @@ func (server *Server) taskDeleteForm(context *gin.Context) {
 	if !ok {
 		return
 	}
-	requestContext := context.Request.Context()
-	userID := currentUserID(context)
-	existingTask, err := server.tasks.Get(requestContext, userID, id)
-	if err == nil {
-		if err := server.tasks.Delete(requestContext, userID, id); err == nil {
-			server.removeTaskImage(existingTask.ImageUrl)
-		}
-	}
+	_ = server.taskService.Delete(context.Request.Context(), currentUserID(context), id)
 	context.Redirect(http.StatusSeeOther, "/tasks")
 }
 
@@ -238,15 +230,19 @@ func respondImageError(context *gin.Context, err error) {
 	context.JSON(imageErrorStatus(err), gin.H{"error": imageErrorMessage(err)})
 }
 
+func isImageError(err error) bool {
+	return errors.Is(err, task.ErrImageTooLarge) || errors.Is(err, task.ErrInvalidImage)
+}
+
 func imageErrorStatus(err error) int {
-	if errors.Is(err, ErrImageTooLarge) {
+	if errors.Is(err, task.ErrImageTooLarge) {
 		return http.StatusRequestEntityTooLarge
 	}
 	return http.StatusUnprocessableEntity
 }
 
 func imageErrorMessage(err error) string {
-	if errors.Is(err, ErrImageTooLarge) {
+	if errors.Is(err, task.ErrImageTooLarge) {
 		return "Изображение должно быть не больше 5 МБ"
 	}
 	return "Допускаются только корректные JPEG, PNG и GIF"
@@ -265,8 +261,4 @@ func parseID(context *gin.Context) (int64, bool) {
 		return 0, false
 	}
 	return id, true
-}
-
-func limitTaskImageUpload(context *gin.Context) {
-	context.Request.Body = http.MaxBytesReader(context.Writer, context.Request.Body, maxImageSize+(1<<20))
 }

@@ -174,6 +174,49 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (Task, error) 
 	return i, err
 }
 
+const getTaskByID = `-- name: GetTaskByID :one
+SELECT id, user_id, title, done, created_at, description, image_url, priority,
+       assigned_agent_id, assigned_at
+FROM tasks
+WHERE id = $1
+`
+
+func (q *Queries) GetTaskByID(ctx context.Context, id int64) (Task, error) {
+	row := q.db.QueryRow(ctx, getTaskByID, id)
+	var i Task
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Title,
+		&i.Done,
+		&i.CreatedAt,
+		&i.Description,
+		&i.ImageUrl,
+		&i.Priority,
+		&i.AssignedAgentID,
+		&i.AssignedAt,
+	)
+	return i, err
+}
+
+const getTaskPDF = `-- name: GetTaskPDF :one
+SELECT id, task_id, pdf_url, created_at
+FROM task_pdfs
+WHERE task_id = $1
+`
+
+func (q *Queries) GetTaskPDF(ctx context.Context, taskID int64) (TaskPdf, error) {
+	row := q.db.QueryRow(ctx, getTaskPDF, taskID)
+	var i TaskPdf
+	err := row.Scan(
+		&i.ID,
+		&i.TaskID,
+		&i.PdfUrl,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const listAllTasks = `-- name: ListAllTasks :many
 SELECT id, user_id, title, done, created_at, description, image_url, priority,
        assigned_agent_id, assigned_at
@@ -202,6 +245,38 @@ func (q *Queries) ListAllTasks(ctx context.Context) ([]Task, error) {
 			&i.AssignedAgentID,
 			&i.AssignedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTaskPDFsByUserID = `-- name: ListTaskPDFsByUserID :many
+SELECT task_pdfs.task_id, task_pdfs.pdf_url
+FROM task_pdfs
+JOIN tasks ON tasks.id = task_pdfs.task_id
+WHERE tasks.user_id = $1
+`
+
+type ListTaskPDFsByUserIDRow struct {
+	TaskID int64  `json:"task_id"`
+	PdfUrl string `json:"pdf_url"`
+}
+
+func (q *Queries) ListTaskPDFsByUserID(ctx context.Context, userID int64) ([]ListTaskPDFsByUserIDRow, error) {
+	rows, err := q.db.Query(ctx, listTaskPDFsByUserID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTaskPDFsByUserIDRow
+	for rows.Next() {
+		var i ListTaskPDFsByUserIDRow
+		if err := rows.Scan(&i.TaskID, &i.PdfUrl); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -292,6 +367,30 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, e
 		&i.Priority,
 		&i.AssignedAgentID,
 		&i.AssignedAt,
+	)
+	return i, err
+}
+
+const upsertTaskPDF = `-- name: UpsertTaskPDF :one
+INSERT INTO task_pdfs (task_id, pdf_url)
+VALUES ($1, $2)
+ON CONFLICT (task_id) DO UPDATE SET pdf_url = EXCLUDED.pdf_url
+RETURNING id, task_id, pdf_url, created_at
+`
+
+type UpsertTaskPDFParams struct {
+	TaskID int64  `json:"task_id"`
+	PdfUrl string `json:"pdf_url"`
+}
+
+func (q *Queries) UpsertTaskPDF(ctx context.Context, arg UpsertTaskPDFParams) (TaskPdf, error) {
+	row := q.db.QueryRow(ctx, upsertTaskPDF, arg.TaskID, arg.PdfUrl)
+	var i TaskPdf
+	err := row.Scan(
+		&i.ID,
+		&i.TaskID,
+		&i.PdfUrl,
+		&i.CreatedAt,
 	)
 	return i, err
 }

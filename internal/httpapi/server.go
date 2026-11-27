@@ -21,29 +21,38 @@ import (
 
 // Server — аналог ApplicationController: держит зависимости и собирает роутер.
 type Server struct {
-	config *config.Config
-	users  *user.Store
-	agents *agent.Store
-	queues *queue.Store
-	tasks  *task.Store
-	auth   *auth.Service
-	logger *slog.Logger
-	router *gin.Engine
+	config       *config.Config
+	users        *user.Store
+	agents       *agent.Store
+	queues       *queue.Store
+	tasks        *task.Store
+	userService  *user.Service
+	agentService *agent.Service
+	taskService  *task.Service
+	auth         *auth.Service
+	logger       *slog.Logger
+	router       *gin.Engine
 }
 
-func NewServer(config *config.Config, pool *pgxpool.Pool, logger *slog.Logger) *Server {
+func NewServer(config *config.Config, pool *pgxpool.Pool, logger *slog.Logger, publisher task.CreatedPublisher) *Server {
 	// Gin читает GIN_MODE при инициализации пакета — ещё до main() и до
 	// загрузки .env, поэтому выставляем режим явно из конфига.
 	gin.SetMode(config.GinMode)
 
+	userStore := user.NewStore(pool)
+	agentStore := agent.NewStore(pool)
+	taskStore := task.NewStore(pool)
 	server := &Server{
-		config: config,
-		users:  user.NewStore(pool),
-		agents: agent.NewStore(pool),
-		queues: queue.NewStore(pool),
-		tasks:  task.NewStore(pool),
-		auth:   auth.NewService(config.JWTSecret, pool),
-		logger: logger,
+		config:       config,
+		users:        userStore,
+		agents:       agentStore,
+		queues:       queue.NewStore(pool),
+		tasks:        taskStore,
+		userService:  user.NewService(userStore),
+		agentService: agent.NewService(agentStore),
+		taskService:  task.NewService(taskStore, task.NewFileImageStore(config.UploadDirectory), publisher),
+		auth:         auth.NewService(config.JWTSecret, pool),
+		logger:       logger,
 	}
 	server.router = server.setupRouter()
 	return server

@@ -9,7 +9,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"golang/internal/agent"
-	"golang/internal/auth"
 	"golang/internal/task"
 )
 
@@ -19,7 +18,7 @@ func (server *Server) apiAgentLogin(context *gin.Context) {
 		context.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	authenticatedAgent, err := server.authenticateAgent(context, input.Email, input.Password)
+	authenticatedAgent, err := server.agentService.Authenticate(context.Request.Context(), input.Email, input.Password)
 	if err != nil {
 		context.JSON(http.StatusUnauthorized, gin.H{"error": "invalid email or password"})
 		return
@@ -120,7 +119,7 @@ func (server *Server) agentLoginPage(context *gin.Context) {
 func (server *Server) agentLoginSubmit(context *gin.Context) {
 	email := strings.TrimSpace(context.PostForm("email"))
 	password := context.PostForm("password")
-	authenticatedAgent, err := server.authenticateAgent(context, email, password)
+	authenticatedAgent, err := server.agentService.Authenticate(context.Request.Context(), email, password)
 	if err != nil {
 		context.HTML(http.StatusUnauthorized, "agent_login.html", gin.H{
 			"title": "Вход для агентов",
@@ -227,14 +226,6 @@ func (server *Server) agentCompleteTaskForm(context *gin.Context) {
 		return
 	}
 	context.Redirect(http.StatusSeeOther, "/agent/tasks?status=completed")
-}
-
-func (server *Server) authenticateAgent(context *gin.Context, email, password string) (*agent.Agent, error) {
-	foundAgent, err := server.agents.ByEmail(context.Request.Context(), email)
-	if err != nil || !auth.CheckPassword(foundAgent.PasswordHash, password) {
-		return nil, errors.New("invalid credentials")
-	}
-	return foundAgent, nil
 }
 
 func (server *Server) respondWithAgentTokens(context *gin.Context, agentID int64) {
